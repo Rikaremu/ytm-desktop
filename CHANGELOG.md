@@ -1,0 +1,25 @@
+# YTM Desktop by Rika Changelog
+
+## Date: 2026-12-08 (v1.0.0 — Initial Windows Release)
+
+### Core Desktop Wrapper & Playback
+- Built on castLabs Electron for Content Security (`v45.5.0+wvcus`) with unmutated binary packaging (`signAndEditExecutable: false`, `disableAsarIntegrity: true`) so Widevine CDM and AAC/Opus audio work cleanly on Windows x64.
+- Added frameless `#030303` window with a 36px custom titlebar (Back/Forward/Reload, live now-playing ticker, RPC status pill, Mini-Player toggle, Settings button, and Maximize/Restore window controls).
+- Added always-on-top `360×116` Mini-Player with artwork, Play/Pause/Prev/Next controls, and a scrubbable progress bar.
+- Hardened Google Sign-In in an isolated persistent session (`persist:ytm`) using Firefox headers strictly on Google Auth and `/signin` handoff URLs, Ghostery auth-host bypass, popup allowlisting, and a one-click Reset Login Session button.
+
+### Adblocking, SponsorBlock, NonStop & Dislikes
+- Added two-layer adblocking: `@ghostery/adblocker-electron` (`fromPrebuiltAdsOnly`) plus a main-world JSON pruner for `/youtubei/v1/player` and `/youtubei/v1/next` and cosmetic ad CSS.
+- Added SponsorBlock integration using the 4-character SHA-256 k-anonymity prefix API with LRU caching, category chips, and a Shadow DOM skip toast with an Undo button.
+- Added YouTube NonStop: refreshes YouTube's internal idle timestamp (`_lact`) in the main world and auto-confirms "Video paused. Continue watching?" dialogs without touching destructive dialogs.
+- Added Return YouTube Dislike integration showing compact community dislike counts and like/dislike ratio tooltips next to the player bar dislike button.
+
+### Integrated Discord Rich Presence & Listen Along
+- Bundled frozen `ytm_bridge.exe` (`ytm-rpc` v1.3.2) staged into `%APPDATA%\ytm-desktop\bridge` on dedicated UDP `sync_port: 28453` so it coexists cleanly with standalone browser `ytm-rpc` installs, including instant track replay with elapsed-adjusted timestamps when Discord starts or restarts mid-song and trailing ` - Topic` cleanup on artist names.
+- Added drift-aware 16-second heartbeat tracking, 1.2-second track-transition pause debounce, duration-settle deferral, and Chromium anti-occlusion switches (`CalculateNativeWinOcclusion`, `disable-renderer-backgrounding`, `disable-background-timer-throttling`) so Discord RPC stays responsive when minimized to the taskbar or system tray.
+- Added opt-in Listen Along over Cloudflare Quick Tunnel with on-demand atomic `cloudflared.exe` download, optional Room Password, and tunnel status feedback.
+
+### Audio, Themes & Windows Integration
+- Added strict opt-in 10-band vertical graphic Web Audio Equalizer with presets, preamp slider, Flat reset, and DRM/EME mute detection with one-click Disable EQ & Reload recovery at the same timestamp.
+- Added theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue) and Custom CSS injection.
+- Added Windows system tray (using multi-resolution `icon.ico`), Windows taskbar hover playback controls (Previous, Play/Pause, Next), hardware media keys (SMTC), minimize-to-tray, Start with Windows, single-instance focus handling, automatic GitHub Releases update notifications (with manual version-click check), and a `"by Rika"` popover footer with GitHub and Buy Me a Coffee links.

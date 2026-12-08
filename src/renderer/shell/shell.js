@@ -1,0 +1,228 @@
+"use strict";
+
+const SAFE_ARTWORK_HOSTS = ["ytimg.com", "googleusercontent.com", "ggpht.com", "gstatic.com"];
+
+function isSafeArtworkUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string" || rawUrl.length > 512) return false;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    return SAFE_ARTWORK_HOSTS.some((d) => h === d || h.endsWith("." + d));
+  } catch (_) {
+    return false;
+  }
+}
+
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+const titlebar = document.getElementById("titlebar");
+const miniPlayer = document.getElementById("mini-player");
+const tbNowPlaying = document.getElementById("tb-now-playing");
+const btnRpcPill = document.getElementById("btn-rpc-pill");
+const rpcDot = document.getElementById("rpc-dot");
+const rpcLabel = document.getElementById("rpc-label");
+const btnUpdatePill = document.getElementById("btn-update-pill");
+const btnEmePill = document.getElementById("btn-eme-pill");
+const btnSettings = document.getElementById("btn-settings");
+const btnMax = document.getElementById("btn-max");
+const iconMax = document.getElementById("icon-max");
+const iconRestore = document.getElementById("icon-restore");
+
+const miniArt = document.getElementById("mini-art");
+const miniArtPh = document.getElementById("mini-art-ph");
+const miniTitle = document.getElementById("mini-title");
+const miniArtist = document.getElementById("mini-artist");
+const miniPlayPath = document.getElementById("mini-play-path");
+const miniCur = document.getElementById("mini-cur");
+const miniDur = document.getElementById("mini-dur");
+const miniProg = document.getElementById("mini-prog");
+const miniProgFill = document.getElementById("mini-prog-fill");
+
+const PATH_PLAY = "M8 5v14l11-7z";
+const PATH_PAUSE = "M6 19h4V5H6v14zm8-14v14h4V5h-4z";
+
+let latestState = null;
+let latestStateAt = 0;
+let bridgeStatus = { connected: false, tunnelUrl: null };
+let settings = { rpcEnabled: true, listenAlong: false };
+
+function renderRpcBadge() {
+  if (!settings.rpcEnabled) {
+    rpcDot.className = "status-dot";
+    rpcLabel.textContent = "RPC Off";
+    btnRpcPill.title = "Discord Rich Presence is turned off — click to open settings";
+  } else if (bridgeStatus.connected && settings.listenAlong && bridgeStatus.tunnelUrl) {
+    rpcDot.className = "status-dot live";
+    rpcLabel.textContent = "Live";
+    btnRpcPill.title = `Listen Along live (${bridgeStatus.tunnelUrl}) — click to manage`;
+  } else if (bridgeStatus.connected) {
+    rpcDot.className = "status-dot ok";
+    rpcLabel.textContent = "RPC";
+    btnRpcPill.title = "Discord Rich Presence connected — click to open settings";
+  } else {
+    rpcDot.className = "status-dot warn";
+    rpcLabel.textContent = "RPC";
+    btnRpcPill.title = bridgeStatus.error
+      ? `Bridge offline: ${bridgeStatus.error}`
+      : "Connecting to ytm_bridge.exe…";
+  }
+}
+
+function liveCurrentTime() {
+  if (!latestState) return 0;
+  if (latestState.paused || latestState.isLive) return latestState.currentTime || 0;
+  const rate = Number(latestState.playbackRate) || 1;
+  const elapsed = (Date.now() - latestStateAt) / 1000;
+  const next = (latestState.currentTime || 0) + elapsed * rate;
+  return latestState.duration > 0 ? Math.min(next, latestState.duration) : next;
+}
+
+function renderPlayback() {
+  if (!latestState) {
+    tbNowPlaying.textContent = "";
+    miniTitle.textContent = "Nothing playing";
+    miniArtist.textContent = "Open YouTube Music to start";
+    miniArt.classList.add("hidden");
+    miniArtPh.classList.remove("hidden");
+    miniCur.textContent = "0:00";
+    miniDur.textContent = "0:00";
+    miniProgFill.style.width = "0%";
+    miniPlayPath.setAttribute("d", PATH_PLAY);
+    return;
+  }
+
+  const label = latestState.artist
+    ? `${latestState.title} — ${latestState.artist}`
+    : latestState.title || "";
+  tbNowPlaying.textContent = latestState.paused ? "" : label;
+
+  miniTitle.textContent = latestState.title || "Untitled";
+  miniArtist.textContent = latestState.artist || "YouTube Music";
+
+  if (isSafeArtworkUrl(latestState.artworkUrl)) {
+    if (miniArt.src !== latestState.artworkUrl) miniArt.src = latestState.artworkUrl;
+    miniArt.classList.remove("hidden");
+    miniArtPh.classList.add("hidden");
+  } else {
+    miniArt.classList.add("hidden");
+    miniArtPh.classList.remove("hidden");
+  }
+
+  miniPlayPath.setAttribute("d", latestState.paused ? PATH_PLAY : PATH_PAUSE);
+
+  updateProgressBar();
+}
+
+function updateProgressBar() {
+  if (!latestState) return;
+  if (latestState.isLive) {
+    miniCur.textContent = "LIVE";
+    miniDur.textContent = "LIVE";
+    miniProgFill.style.width = "100%";
+    return;
+  }
+  const cur = liveCurrentTime();
+  const dur = latestState.duration || 0;
+  miniCur.textContent = fmtTime(cur);
+  miniDur.textContent = fmtTime(dur);
+  const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+  miniProgFill.style.width = `${pct.toFixed(1)}%`;
+}
+
+// Button bindings
+document.getElementById("btn-back").addEventListener("click", () => window.shellApi.nav("back"));
+document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
+document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
+btnRpcPill.addEventListener("click", () => window.shellApi.togglePopover());
+btnUpdatePill.addEventListener("click", () => window.shellApi.openUpdateRelease());
+btnEmePill.addEventListener("click", () => window.shellApi.disableEqAndReload());
+btnSettings.addEventListener("click", () => window.shellApi.togglePopover());
+document.getElementById("btn-mini").addEventListener("click", () => window.shellApi.toggleMini());
+document.getElementById("btn-min").addEventListener("click", () => window.shellApi.windowAction("minimize"));
+document.getElementById("btn-max").addEventListener("click", () => window.shellApi.windowAction("maximize"));
+document.getElementById("btn-close").addEventListener("click", () => window.shellApi.windowAction("close"));
+
+document.getElementById("mini-expand").addEventListener("click", () => window.shellApi.toggleMini());
+document.getElementById("mini-close").addEventListener("click", () => window.shellApi.windowAction("close"));
+document.getElementById("mini-prev").addEventListener("click", () => window.shellApi.playerCommand({ type: "PREV" }));
+document.getElementById("mini-play").addEventListener("click", () => window.shellApi.playerCommand({ type: "PLAYPAUSE" }));
+document.getElementById("mini-next").addEventListener("click", () => window.shellApi.playerCommand({ type: "NEXT" }));
+
+miniProg.addEventListener("click", (ev) => {
+  if (!latestState || latestState.isLive || !latestState.duration) return;
+  const rect = miniProg.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  window.shellApi.playerCommand({ type: "SEEK", time: ratio * latestState.duration });
+});
+
+window.shellApi.onState((state) => {
+  latestState = state;
+  latestStateAt = Date.now();
+  renderPlayback();
+});
+
+window.shellApi.onModeChange(({ miniMode, popoverOpen, maximized }) => {
+  if (miniMode) {
+    titlebar.classList.add("hidden");
+    miniPlayer.classList.remove("hidden");
+  } else {
+    miniPlayer.classList.add("hidden");
+    titlebar.classList.remove("hidden");
+  }
+  btnSettings.classList.toggle("active", Boolean(popoverOpen));
+  if (typeof maximized === "boolean") {
+    iconMax.classList.toggle("hidden", maximized);
+    iconRestore.classList.toggle("hidden", !maximized);
+    const label = maximized ? "Restore" : "Maximize";
+    btnMax.title = label;
+    btnMax.setAttribute("aria-label", label);
+  }
+});
+
+window.shellApi.onBridgeStatus((status) => {
+  bridgeStatus = status || bridgeStatus;
+  renderRpcBadge();
+});
+
+window.shellApi.onSettingsChanged((s) => {
+  if (s) settings = s;
+  renderRpcBadge();
+});
+
+function renderUpdatePill(u) {
+  const show = Boolean(u && u.available && u.latestVersion);
+  btnUpdatePill.classList.toggle("hidden", !show);
+  if (show) {
+    btnUpdatePill.textContent = `Update v${u.latestVersion}`;
+    btnUpdatePill.title = `YTM Desktop v${u.latestVersion} is available — click to download from GitHub`;
+  }
+}
+
+window.shellApi.onEmeStatus((s) => {
+  btnEmePill.classList.toggle("hidden", !Boolean(s && s.active));
+});
+
+window.shellApi.onUpdateStatus(renderUpdatePill);
+
+Promise.all([
+  window.shellApi.getSettings(),
+  window.shellApi.getBridgeStatus(),
+  window.shellApi.getEmeStatus(),
+  window.shellApi.getUpdateStatus(),
+])
+  .then(([s, status, eme, update]) => {
+    if (s) settings = s;
+    if (status) bridgeStatus = status;
+    btnEmePill.classList.toggle("hidden", !Boolean(eme && eme.active));
+    renderUpdatePill(update);
+    renderRpcBadge();
+  })
+  .catch(() => {});
+
+setInterval(updateProgressBar, 500);

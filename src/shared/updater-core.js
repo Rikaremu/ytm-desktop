@@ -1,0 +1,66 @@
+"use strict";
+
+const REPO_SLUG = "Rikaremu/ytm-desktop";
+const RELEASES_API_URL = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
+const RELEASES_PAGE_PREFIX = `https://github.com/${REPO_SLUG}/releases/`;
+
+function parseSemver(raw) {
+  if (typeof raw !== "string") return null;
+  const match = raw.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function isNewerVersion(current, candidate) {
+  const cur = parseSemver(current);
+  const next = parseSemver(candidate);
+  if (!cur || !next) return false;
+  for (let i = 0; i < 3; i++) {
+    if (next[i] > cur[i]) return true;
+    if (next[i] < cur[i]) return false;
+  }
+  return false;
+}
+
+function isAllowedReleaseUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  return rawUrl.startsWith(RELEASES_PAGE_PREFIX);
+}
+
+function parseReleasePayload(data) {
+  if (!data || typeof data !== "object" || data.draft || data.prerelease) return null;
+  const parsed = parseSemver(data.tag_name);
+  if (!parsed) return null;
+  if (!isAllowedReleaseUrl(data.html_url)) return null;
+
+  let downloadUrl = null;
+  if (Array.isArray(data.assets)) {
+    const exeAsset = data.assets.find(
+      (a) =>
+        a &&
+        typeof a.name === "string" &&
+        a.name.toLowerCase().endsWith(".exe") &&
+        isAllowedReleaseUrl(a.browser_download_url)
+    );
+    if (exeAsset) {
+      downloadUrl = exeAsset.browser_download_url;
+    }
+  }
+
+  return {
+    version: parsed.join("."),
+    name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : `v${parsed.join(".")}`,
+    releaseUrl: data.html_url,
+    downloadUrl,
+  };
+}
+
+module.exports = {
+  REPO_SLUG,
+  RELEASES_API_URL,
+  RELEASES_PAGE_PREFIX,
+  parseSemver,
+  isNewerVersion,
+  isAllowedReleaseUrl,
+  parseReleasePayload,
+};

@@ -1,0 +1,81 @@
+{
+  "name": "ytm-desktop",
+  "version": "1.0.0",
+  "description": "YTM Desktop by Rika — All-in-One Windows desktop wrapper for YouTube Music",
+  "author": "Rika <55464905+Rikaremu@users.noreply.github.com>",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "icons": "node scripts/generate-icons.js",
+    "dist:dir": "electron-builder --win dir",
+    "dist": "electron-builder --win nsis dir"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.14.0"
+  },
+  "devDependencies": {
+    "electron": "https://github.com/castlabs/electron-releases#v45.5.0+wvcus",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "appId": "com.rikaremu.ytm-desktop",
+    "productName": "YTM Desktop by Rika",
+    "copyright": "Copyright (c) 2026 Rika. All Rights Reserved.",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "LICENSE",
+      "THIRD_PARTY_LICENSES.txt",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/bridge",
+        "to": "bridge",
+        "filter": [
+          "ytm_bridge.exe",
+          "config.json"
+        ]
+      }
+    ],
+    "electronDownload": {
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
+    },
+    "disableAsarIntegrity": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "YTM Desktop by Rika",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    }
+  }
+}

@@ -1,0 +1,344 @@
+"use strict";
+
+const path = require("node:path");
+const { BrowserWindow, WebContentsView } = require("electron");
+const {
+  YTM_URL,
+  YTM_PARTITION,
+  IPC,
+  THEME_PRESETS,
+  AD_COSMETIC_CSS,
+} = require("../shared/constants");
+const { pickYtmSettings } = require("../shared/settings-schema");
+
+const TITLEBAR_HEIGHT = 36;
+const MINI_WIDTH = 360;
+const MINI_HEIGHT = 116;
+
+function createWindowManager({
+  appIconPath,
+  getSettings,
+  isQuitting,
+  onShow,
+  onMiniChange,
+}) {
+  let mainWindow = null;
+  let ytmView = null;
+  let popoverView = null;
+  let popoverOpen = false;
+  let miniMode = false;
+  let savedNormalBounds = null;
+  let savedMaximized = false;
+
+  let themeCssKey = null;
+  let customCssKey = null;
+  let adCssKey = null;
+
+  function layoutViews() {
+    if (!mainWindow || mainWindow.isDestroyed() || !ytmView) return;
+    const [width, height] = mainWindow.getContentSize();
+    if (miniMode) {
+      ytmView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    } else {
+      ytmView.setBounds({
+        x: 0,
+        y: TITLEBAR_HEIGHT,
+        width: Math.max(0, width),
+        height: Math.max(0, height - TITLEBAR_HEIGHT),
+      });
+    }
+    if (popoverOpen && popoverView && !miniMode) {
+      const popW = Math.min(368, Math.max(280, width - 16));
+      const popH = Math.min(540, Math.max(260, height - TITLEBAR_HEIGHT - 16));
+      popoverView.setBounds({
+        x: Math.max(8, width - popW - 8),
+        y: TITLEBAR_HEIGHT + 6,
+        width: popW,
+        height: popH,
+      });
+    }
+  }
+
+  function closePopover() {
+    if (!popoverOpen || !mainWindow || mainWindow.isDestroyed() || !popoverView) return;
+    popoverOpen = false;
+    try {
+      mainWindow.contentView.removeChildView(popoverView);
+    } catch (_) {}
+    mainWindow.webContents.send(IPC.MODE_CHANGED, {
+      miniMode,
+      popoverOpen,
+      maximized: mainWindow.isMaximized(),
+    });
+  }
+
+  function togglePopover() {
+    if (!mainWindow || mainWindow.isDestroyed() || !popoverView || miniMode) return;
+    if (popoverOpen) {
+      closePopover();
+      return;
+    }
+    popoverOpen = true;
+    mainWindow.contentView.addChildView(popoverView);
+    layoutViews();
+    popoverView.webContents.focus();
+    mainWindow.webContents.send(IPC.MODE_CHANGED, {
+      miniMode,
+      popoverOpen,
+      maximized: mainWindow.isMaximized(),
+    });
+  }
+
+  function toggleMiniMode() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    closePopover();
+    if (!miniMode) {
+      savedMaximized = mainWindow.isMaximized();
+      savedNormalBounds = mainWindow.getNormalBounds();
+      if (savedMaximized) mainWindow.unmaximize();
+      miniMode = true;
+      mainWindow.setMinimumSize(MINI_WIDTH, MINI_HEIGHT);
+      mainWindow.setBounds({
+        x: savedNormalBounds.x + Math.max(0, savedNormalBounds.width - MINI_WIDTH),
+        y: savedNormalBounds.y,
+        width: MINI_WIDTH,
+        height: MINI_HEIGHT,
+      });
+      mainWindow.setResizable(false);
+      mainWindow.setAlwaysOnTop(true, "floating");
+    } else {
+      miniMode = false;
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setResizable(true);
+      mainWindow.setMinimumSize(780, 520);
+      if (savedNormalBounds) {
+        mainWindow.setBounds(savedNormalBounds);
+      } else {
+        mainWindow.setSize(1240, 820);
+      }
+      if (savedMaximized) {
+        mainWindow.maximize();
+      }
+    }
+    layoutViews();
+    mainWindow.webContents.send(IPC.MODE_CHANGED, {
+      miniMode,
+      popoverOpen,
+      maximized: mainWindow.isMaximized(),
+    });
+    if (typeof onMiniChange === "function") onMiniChange(miniMode);
+  }
+
+  async function applyStyles(settings) {
+    if (!ytmView || ytmView.webContents.isDestroyed()) return;
+    const wc = ytmView.webContents;
+    const url = wc.getURL() || "";
+    if (!url.startsWith("https://music.youtube.com")) return;
+
+    try {
+      if (themeCssKey) {
+        await wc.removeInsertedCSS(themeCssKey).catch(() => {});
+        themeCssKey = null;
+      }
+      const preset = THEME_PRESETS[settings.theme] || THEME_PRESETS.default;
+      if (preset && preset.css) {
+        themeCssKey = await wc.insertCSS(preset.css);
+      }
+
+      if (customCssKey) {
+        await wc.removeInsertedCSS(customCssKey).catch(() => {});
+        customCssKey = null;
+      }
+      if (settings.customCss && settings.customCss.trim()) {
+        customCssKey = await wc.insertCSS(settings.customCss);
+      }
+
+      if (adCssKey) {
+        await wc.removeInsertedCSS(adCssKey).catch(() => {});
+        adCssKey = null;
+      }
+      if (settings.adblock) {
+        adCssKey = await wc.insertCSS(AD_COSMETIC_CSS);
+      }
+    } catch (_) {}
+  }
+
+  function create() {
+    mainWindow = new BrowserWindow({
+      width: 1240,
+      height: 820,
+      minWidth: 780,
+      minHeight: 520,
+      frame: false,
+      show: false,
+      title: "YTM Desktop by Rika",
+      icon: appIconPath,
+      backgroundColor: "#030303",
+      webPreferences: {
+        preload: path.join(__dirname, "../preload/shell-preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        backgroundThrottling: false,
+      },
+    });
+
+    ytmView = new WebContentsView({
+      webPreferences: {
+        partition: YTM_PARTITION,
+        preload: path.join(__dirname, "../preload/ytm-preload.js"),
+        additionalArguments: [`--ytm-adblock=${getSettings().adblock ? "1" : "0"}`],
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        backgroundThrottling: false,
+      },
+    });
+    ytmView.setBackgroundColor("#030303");
+    mainWindow.contentView.addChildView(ytmView);
+
+    popoverView = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, "../preload/popover-preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    popoverView.setBackgroundColor("#00000000");
+    popoverView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    popoverView.webContents.on("will-navigate", (ev, url) => {
+      if (!String(url || "").startsWith("file:")) ev.preventDefault();
+    });
+
+    mainWindow.loadFile(path.join(__dirname, "../renderer/shell/index.html"));
+    popoverView.webContents.loadFile(path.join(__dirname, "../renderer/popover/index.html"));
+
+    mainWindow.on("resize", layoutViews);
+    mainWindow.on("maximize", () => {
+      layoutViews();
+      mainWindow.webContents.send(IPC.MODE_CHANGED, {
+        miniMode,
+        popoverOpen,
+        maximized: true,
+      });
+    });
+    mainWindow.on("unmaximize", () => {
+      layoutViews();
+      mainWindow.webContents.send(IPC.MODE_CHANGED, {
+        miniMode,
+        popoverOpen,
+        maximized: false,
+      });
+    });
+
+    mainWindow.on("close", (ev) => {
+      const settings = getSettings();
+      if (!isQuitting() && settings.closeToTray) {
+        ev.preventDefault();
+        closePopover();
+        mainWindow.hide();
+      }
+    });
+
+    mainWindow.once("ready-to-show", () => {
+      layoutViews();
+      mainWindow.show();
+      if (typeof onShow === "function") onShow();
+    });
+
+    mainWindow.on("show", () => {
+      layoutViews();
+      if (typeof onShow === "function") onShow();
+    });
+
+    mainWindow.on("restore", () => {
+      layoutViews();
+      if (typeof onShow === "function") onShow();
+    });
+
+    // Clicking back into YouTube Music dismisses the floating popover cleanly
+    ytmView.webContents.on("focus", () => {
+      if (popoverOpen) closePopover();
+    });
+    popoverView.webContents.on("before-input-event", (_ev, input) => {
+      if (input.type === "keyDown" && input.key === "Escape") {
+        closePopover();
+      }
+    });
+
+    ytmView.webContents.on("did-finish-load", () => {
+      const s = getSettings();
+      applyStyles(s);
+      ytmView.webContents.send(IPC.YTM_SETTINGS_CHANGED, pickYtmSettings(s));
+    });
+
+    return { mainWindow, ytmView, popoverView };
+  }
+
+  function loadYtm(url = YTM_URL) {
+    if (ytmView && !ytmView.webContents.isDestroyed()) {
+      ytmView.webContents.loadURL(url);
+    }
+  }
+
+  function showAndFocus() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+
+  function handleWindowAction(action) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (action === "minimize") mainWindow.minimize();
+    else if (action === "maximize") {
+      if (miniMode) toggleMiniMode();
+      else if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      else mainWindow.maximize();
+    } else if (action === "close") mainWindow.close();
+  }
+
+  function handleNavAction(dir) {
+    if (!ytmView || ytmView.webContents.isDestroyed()) return;
+    const nav = ytmView.webContents.navigationHistory;
+    if (dir === "back" && nav.canGoBack()) nav.goBack();
+    else if (dir === "forward" && nav.canGoForward()) nav.goForward();
+    else if (dir === "reload") ytmView.webContents.reload();
+  }
+
+  function broadcastToUi(channel, payload) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(channel, payload);
+    }
+    if (popoverView && !popoverView.webContents.isDestroyed()) {
+      popoverView.webContents.send(channel, payload);
+    }
+  }
+
+  function sendToYtm(channel, payload) {
+    if (ytmView && !ytmView.webContents.isDestroyed()) {
+      ytmView.webContents.send(channel, payload);
+    }
+  }
+
+  return {
+    create,
+    loadYtm,
+    showAndFocus,
+    toggleMiniMode,
+    togglePopover,
+    closePopover,
+    handleWindowAction,
+    handleNavAction,
+    applyStyles,
+    broadcastToUi,
+    sendToYtm,
+    isMiniMode: () => miniMode,
+    getMainWindow: () => mainWindow,
+    getYtmView: () => ytmView,
+    getPopoverView: () => popoverView,
+  };
+}
+
+module.exports = { createWindowManager };

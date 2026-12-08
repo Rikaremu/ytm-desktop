@@ -1,0 +1,89 @@
+# YTM Desktop by Rika
+
+All-in-one Windows desktop app for YouTube Music with Widevine DRM playback, built-in adblocking, SponsorBlock, YouTube NonStop, Return YouTube Dislike, a 10-band equalizer, custom themes, a Mini-Player, and integrated [ytm-rpc](https://github.com/Rikaremu/ytm-rpc) Discord Rich Presence and Listen Along.
+
+## What it does
+
+- Plays YouTube Music in a frameless dark desktop window backed by castLabs Electron for Content Security (`+wvcus`) so Widevine DRM tracks and AAC/Opus audio work out of the box.
+- Signs into Google accounts cleanly inside an isolated persistent session (`persist:ytm`) using Firefox headers strictly on Google Auth endpoints, an adblocker bypass on sign-in pages, and a one-click Reset Login Session button if Google ever asks for a fresh login.
+- Blocks audio, video, and banner ads with two layers: `@ghostery/adblocker-electron` (`fromPrebuiltAdsOnly`) at the network level and a main-world pruner that strips ad slots from `/youtubei/v1/player` and `/youtubei/v1/next` responses.
+- Skips non-music intros, outros, sponsors, and self-promo via SponsorBlock's k-anonymity 4-character SHA-256 prefix API, with a corner toast and an Undo button if a skip jumps too far.
+- Keeps long listening sessions playing with YouTube NonStop (refreshes YouTube's internal idle timestamp and auto-confirms "Video paused. Continue watching?" prompts) and restores community dislike counts on the player bar through Return YouTube Dislike.
+- Integrates Rika's companion bridge (`ytm_bridge.exe`) directly into the app so Discord Rich Presence works immediately with no browser extension or separate installer. Tracks stay synced even when minimized to the taskbar or Windows system tray, and Listen Along over Cloudflare Quick Tunnel (opt-in, off by default, with optional Room Password) downloads `cloudflared.exe` on demand the first time you turn it on.
+- Adds desktop controls and comforts: hovering the Windows taskbar icon reveals Previous, Play/Pause, and Next controls right on the preview card, plus an always-on-top `360×116` Mini-Player with artwork and a scrubbable bar, a 4-tab settings popover (RPC, Playback, Equalizer, Themes), an opt-in DRM-aware 10-band graphic equalizer with one-click recovery if a Widevine track mutes, theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue) plus Custom CSS, hardware media keys, minimize to system tray, optional Start with Windows, and automatic GitHub release update notifications (or click the version number in Settings to check manually).
+
+## Security and privacy
+
+Your YouTube Music session, settings, and Discord Rich Presence run locally on your machine. There are no developer servers, analytics, or telemetry.
+
+- Google cookies and login state stay inside Electron's local `persist:ytm` partition under `%APPDATA%\ytm-desktop`. Nothing is uploaded or synced externally.
+- The bundled `ytm_bridge.exe` runs isolated in `%APPDATA%\ytm-desktop\bridge` on dedicated UDP port `28453` so it never collides with a standalone browser `ytm-rpc` install. Listen Along is disabled by default; turning it off kills `cloudflared.exe` and clears active room state.
+- Preload and IPC channels validate sender identity, navigation protocols (`http:`/`https:` only), artwork hosts, external footer links, and frame sizes (1 MB cap). The main-world script only injects on `music.youtube.com` and never touches Google sign-in pages.
+- The app does not download, rip, or cache audio streams to disk, and does not bypass Widevine DRM (castLabs binary integrity is preserved intact, and the equalizer stays off by default so DRM playback is never tampered with). Users remain responsible for complying with YouTube's Terms of Service.
+- Optional third-party lookups (Ghostery ad filter list, SponsorBlock 4-char hash prefixes, Return YouTube Dislike counts, and on-demand `cloudflared.exe` from Cloudflare's GitHub release) can each be turned off in Settings. Full details are in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+
+## Installation (Windows)
+
+1. Download `YTM Desktop by Rika Setup 1.0.0.exe` from the latest release.
+2. Run the installer. It installs per-user under `%LOCALAPPDATA%\Programs\YTM Desktop by Rika` with a Desktop and Start Menu shortcut, and bundles `ytm_bridge.exe` automatically.
+3. Launch YTM Desktop by Rika, sign in to YouTube Music if you want your library and playlists, and start playing. Discord Rich Presence connects automatically if Discord Desktop is running.
+
+You can verify the installer hash against [SHA256SUMS.txt](SHA256SUMS.txt) in PowerShell before running it:
+
+```powershell
+Get-FileHash -Algorithm SHA256 ".\YTM Desktop by Rika Setup 1.0.0.exe"
+```
+
+The Windows installer is unsigned, so Windows SmartScreen may show an "Unknown publisher" prompt on first run (click **More info** -> **Run anyway**). Packaging leaves castLabs' Electron executable unmutated (`signAndEditExecutable: false`, `disableAsarIntegrity: true`) so Widevine Verified Media Path (VMP) verification stays intact.
+
+## Building from source
+
+Requires Windows x64 and Node.js 22+ (tested on Node.js 26 LTS).
+
+```powershell
+npm install
+npm test
+npm start
+npm run dist
+```
+
+- `npm install` fetches castLabs ECS (`v45.5.0+wvcus`) automatically via `postinstall`.
+- `npm test` runs the full Node unit test suite (`tests/*.test.js`).
+- `npm run dist` builds the per-user NSIS installer (`dist/YTM Desktop by Rika Setup 1.0.0.exe`) and unpacked directory (`dist/win-unpacked/`).
+
+## Project layout
+
+```text
+ytm-desktop/
+├── src/
+│   ├── main/                 # Electron main process, window/tray manager, session hardening,
+│   │                         # adblocker, bridge manager, cloudflared, SponsorBlock, RYD
+│   ├── preload/              # Isolated preloads for YTM, shell titlebar, and settings popover
+│   ├── renderer/             # Frameless titlebar + Mini-Player (shell/) and settings UI (popover/)
+│   └── shared/               # Pure shared modules (settings schema, tracker, EQ, ad-pruner, NonStop, RYD)
+├── resources/bridge/         # Bundled frozen ytm_bridge.exe and isolated config.json (port 28453)
+├── assets/                   # Original app icons (.ico, .png) and Windows taskbar thumbar glyphs
+├── scripts/                  # Pure-Node icon generator (generate-icons.js)
+├── tests/                    # Unit and packaging smoke tests
+├── PRIVACY_POLICY.md         # Local storage and network disclosures
+├── CHANGELOG.md              # Release history
+├── SHA256SUMS.txt            # Installer SHA-256 verification hash
+├── LICENSE                   # Source-Available Freeware License (All Rights Reserved)
+└── THIRD_PARTY_LICENSES.txt  # Upstream open-source and API notices
+```
+
+## Contributing
+
+Bug reports, feature ideas, and pull requests are welcome.
+
+- Found a bug or a YouTube Music layout change? Open an [Issue](https://github.com/Rikaremu/ytm-desktop/issues).
+- Want to submit a fix or improvement? Fork this repo on GitHub and open a pull request back to `Rikaremu/ytm-desktop`. Submitting a PR means you agree to Section 4 of [LICENSE](LICENSE).
+- If you find YTM Desktop useful and want to leave an optional tip, you can support development on [Buy Me a Coffee](https://buymeacoffee.com/rikarem). Tips are strictly voluntary personal support and are never payment for YouTube, SponsorBlock, or any third-party service.
+
+## License
+
+Free for personal use, source-available, all rights reserved.
+
+You can download, run, and read YTM Desktop by Rika for personal, non-commercial use. You may not copy, modify, fork for distribution, redistribute, repackage, or use any code or assets from this project in commercial, corporate, or third-party projects without written permission from Rika (`Rikaremu`). See [LICENSE](LICENSE) for full terms and [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for upstream open-source and API notices.
+
+YTM Desktop by Rika is an independent, unofficial desktop wrapper and is not affiliated with or endorsed by Google LLC, YouTube, Discord Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike. Provided "as is" without warranty.

@@ -1,0 +1,50 @@
+THIRD-PARTY LICENSES & NOTICES — YTM Desktop by Rika
+
+YTM Desktop by Rika is an independent, unofficial desktop wrapper for YouTube
+Music and is not affiliated with or endorsed by Google LLC, YouTube, Discord
+Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike.
+
+The following third-party software components and services are used or bundled:
+
+1. Electron & Chromium
+   - License: MIT License (Electron), BSD-3-Clause and various open-source
+     licenses (Chromium)
+   - Source: https://github.com/electron/electron
+
+2. castLabs Electron for Content Security (ECS)
+   - License: MIT License (modifications) + castLabs ECS / Widevine CDM terms
+   - Note: Google Widevine CDM binaries are NOT bundled in this repository or
+     installer; castLabs ECS fetches the official CDM component at runtime.
+   - Source: https://github.com/castlabs/electron-releases
+
+3. @ghostery/adblocker-electron
+   - License: Mozilla Public License 2.0 (MPL-2.0)
+   - Note: Used unmodified via npm.
+   - Source: https://github.com/ghostery/adblocker
+
+4. SponsorBlock API
+   - License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+     (CC BY-NC-SA 4.0)
+   - Attribution: Ajay Ramachandran & SponsorBlock contributors
+   - Service: https://sponsor.ajay.app / https://sponsor.ajay.app/about
+
+5. Return YouTube Dislike API
+   - Service: https://returnyoutubedislikeapi.com
+   - Source: https://github.com/Anarios/return-youtube-dislike
+   - Used when "Return YouTube Dislike" is enabled to display community dislike
+     counts.
+
+6. cloudflared (Optional — NOT bundled; downloaded on demand when Listen Along
+   is enabled)
+   - License: Apache License 2.0
+   - Copyright: Cloudflare, Inc.
+   - Source: https://github.com/cloudflare/cloudflared
+
+7. YTM-RPC Companion Bridge (ytm_bridge.exe)
+   - Author: Rika (https://github.com/Rikaremu/ytm-rpc)
+   - Bundles:
+     * Python runtime — Python Software Foundation License (PSF)
+     * PyInstaller bootloader — GNU General Public License v2.0 with the
+       PyInstaller Bootloader Exception
+     * websockets — BSD-3-Clause License
+     * pypresence — MIT License

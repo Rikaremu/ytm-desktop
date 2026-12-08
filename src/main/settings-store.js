@@ -1,0 +1,51 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { DEFAULT_SETTINGS, normalizeSettings } = require("../shared/settings-schema");
+
+function readSafeJson(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeAtomicJson(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = filePath + ".tmp";
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tmpPath, filePath);
+}
+
+function createSettingsStore(filePath) {
+  let state = normalizeSettings(readSafeJson(filePath));
+
+  function get() {
+    return normalizeSettings(state);
+  }
+
+  function update(patch) {
+    const safePatch = patch && typeof patch === "object" ? patch : {};
+    const merged = {
+      ...state,
+      ...safePatch,
+      eq: safePatch.eq ? { ...state.eq, ...safePatch.eq } : state.eq,
+    };
+    state = normalizeSettings(merged);
+    writeAtomicJson(filePath, state);
+    return get();
+  }
+
+  function reset() {
+    state = normalizeSettings(DEFAULT_SETTINGS);
+    writeAtomicJson(filePath, state);
+    return get();
+  }
+
+  return { get, update, reset };
+}
+
+module.exports = { createSettingsStore };

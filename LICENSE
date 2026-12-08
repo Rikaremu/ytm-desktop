@@ -1,0 +1,112 @@
+SOURCE-AVAILABLE FREEWARE LICENSE — ALL RIGHTS RESERVED
+Copyright (c) 2026 Rika (Rikaremu). All Rights Reserved.
+
+================================================================================
+1. OWNERSHIP & COVERED WORK ("YTM Desktop by Rika")
+================================================================================
+This license governs all original source code, scripts, user interfaces,
+preload scripts, visual assets, icons, configurations, build scripts, and
+documentation authored by or created for Rika (Rikaremu) for "YTM Desktop by
+Rika" (collectively, "the Software"), excluding any Third-Party Components
+listed in Section 5 below.
+
+================================================================================
+2. PERMITTED FREE PERSONAL USE & SOURCE INSPECTION
+================================================================================
+Subject to strict compliance with all terms of this License, the copyright
+holder grants you a free, worldwide, non-exclusive, non-transferable, revocable
+license to:
+
+  (a) PERSONAL USE & LOCAL SOURCE BUILDS:
+      Download, install, and run official unmodified releases of the Software,
+      or compile the unmodified official source code locally on your own device,
+      solely for private, non-commercial, personal use.
+
+  (b) SOURCE INSPECTION & CONTRIBUTIONS:
+      View, read, and audit the public source code of the Software for
+      transparency and security verification, submit bug reports or feature
+      suggestions, and fork this repository on GitHub solely for the purpose
+      of preparing and submitting Pull Requests back to YTM Desktop by Rika.
+
+NO OTHER RIGHTS OR LICENSES ARE GRANTED BY IMPLICATION, ESTOPPEL, OR OTHERWISE.
+
+================================================================================
+3. STRICT PROHIBITIONS
+================================================================================
+Except as expressly authorized in advance in writing directly by Rika
+(Rikaremu), NO individual, group, organization, business, or corporation may:
+
+  (a) NO COPYING OR DERIVATIVE WORKS:
+      Copy, reproduce, modify, adapt, translate, fork for distribution, create
+      derivative works from, or incorporate any portion of the Software (in
+      source or compiled form) into any other application, browser extension,
+      script, service, or repository — whether commercial OR non-commercial.
+
+  (b) NO REDISTRIBUTION OR REPACKAGING:
+      Redistribute, mirror, re-upload, repackage, publish, sublicense, rent,
+      lease, host as a hosted service, or sell the Software (in whole or in
+      part) on any website, store, or platform without prior written permission
+      from Rika (Rikaremu).
+
+  (c) NO COMMERCIAL, CORPORATE, OR AI/DATASET USE:
+      Use the Software (or any part of its code or assets) for any commercial,
+      corporate, enterprise, monetized, ad-supported, or automated commercial
+      dataset / AI-model training purpose without a separate written commercial
+      license executed by Rika (Rikaremu).
+
+  (d) REMOVAL OF NOTICES:
+      Remove, obscure, or alter any copyright notice, attribution, trademark
+      disclaimer, or license notice included in the Software.
+
+Any breach of this License automatically terminates your rights under Section 2.
+
+================================================================================
+4. VOLUNTARY CONTRIBUTIONS
+================================================================================
+If you voluntarily submit bug fixes, suggestions, or pull requests to this
+repository, you grant Rika (Rikaremu) a perpetual, irrevocable, worldwide,
+royalty-free right to use, modify, and distribute those contributions inside
+YTM Desktop by Rika under this License, without granting you any license or
+ownership over the rest of the Software.
+
+================================================================================
+5. THIRD-PARTY COMPONENTS & EXCEPTIONS
+================================================================================
+This license DOES NOT alter, supersede, or claim ownership over any third-party
+software, libraries, packages, SDKs, APIs, or assets used alongside or bundled
+with YTM Desktop by Rika. All third-party components remain under their
+respective owners' copyrights and licenses:
+
+  - Electron (MIT License) & Chromium (BSD-3-Clause and open-source licenses).
+  - castLabs Electron for Content Security (ECS) (MIT / castLabs ECS terms;
+    Widevine CDM is fetched at runtime via Google/castLabs, not bundled here).
+  - `@ghostery/adblocker-electron` (Mozilla Public License 2.0) & filter lists.
+  - SponsorBlock API data (CC BY-NC-SA 4.0, Ajay Ramachandran & contributors).
+  - Return YouTube Dislike API (https://returnyoutubedislikeapi.com).
+  - `cloudflared` (Apache-2.0 License, Cloudflare, Inc. — downloaded on demand).
+  - YTM-RPC companion bridge (`ytm_bridge.exe`, © Rika / Rikaremu) bundling
+    `pypresence` (MIT), `websockets` (BSD-3-Clause), `Python` runtime (PSF
+    License), and `PyInstaller` bootloader (GPLv2 with Bootloader Exception).
+  - YouTube Music, YouTube IFrame Player API, and Discord Rich Presence
+    protocols remain governed by their respective platform owners' terms.
+
+Full third-party copyright notices and license details are provided in
+THIRD_PARTY_LICENSES.txt.
+
+================================================================================
+6. TRADEMARKS & NON-AFFILIATION
+================================================================================
+YTM Desktop by Rika is an independent, unofficial desktop wrapper and is not
+affiliated with, endorsed by, sponsored by, or associated with Google LLC,
+YouTube, Discord Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return
+YouTube Dislike. All product names, logos, and trademarks belong to their
+respective owners.
+
+================================================================================
+7. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+================================================================================
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM THE USE OF OR INABILITY TO USE THE SOFTWARE.

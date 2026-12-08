@@ -1,0 +1,47 @@
+# Privacy Policy — YTM Desktop by Rika
+
+**Effective Date:** December 8, 2026
+
+## 1. Overview
+
+**YTM Desktop by Rika** ("the App") is a Windows desktop wrapper for YouTube Music (`music.youtube.com`) that adds desktop playback controls, adblocking, SponsorBlock, YouTube NonStop, Return YouTube Dislike, an opt-in equalizer, custom themes, and integrated Discord Rich Presence with optional Listen Along rooms.
+
+The App runs locally on your computer and has **no developer-operated backend servers, analytics, crash telemetry, or tracking**.
+
+## 2. Local Data Storage
+
+All application state stays on your machine under `%APPDATA%\ytm-desktop`:
+
+- `Partitions/ytm/`: Chromium's isolated `persist:ytm` browser profile containing your YouTube Music cookies, login session, and media cache. You can wipe it at any time with **Reset Login Session** in Settings.
+- `settings.json`: Your local preferences (RPC toggle, Listen Along toggle, optional Room Password, adblocker, SponsorBlock categories, NonStop, Return YouTube Dislike, equalizer bands, theme, Custom CSS, tray, and startup preferences).
+- `adblocker-ads.bin`: Local cached copy of Ghostery's adblock filter engine.
+- `bridge/`: Staged copy of `ytm_bridge.exe`, `config.json`, `session.json` (5-minute paused listening timer), size-capped rotating `ytm_bridge.log` diagnostic logs, a per-session `.ipc_token` for local authentication, and optional `cloudflared.exe` if you enable Listen Along.
+
+None of these files are uploaded to the developer.
+
+## 3. Network Connections
+
+Beyond loading `https://music.youtube.com` and Google Sign-In pages directly from Google (subject to Google's Privacy Policy and YouTube's Terms of Service), the App only contacts the following services depending on which toggles you enable:
+
+- **Discord Desktop (Local IPC):** When Discord Rich Presence is enabled, the bundled `ytm_bridge.exe` sends your active track title, artist, artwork URL, duration, and playback timestamp directly to your local Discord Desktop client over Windows named pipes.
+- **Listen Along / Cloudflare Quick Tunnel (Opt-In, Disabled by Default):** When you explicitly turn on Listen Along, the App downloads `cloudflared-windows-amd64.exe` once from Cloudflare's official GitHub Releases and opens a temporary `*.trycloudflare.com` tunnel to a local sync server bound strictly to `127.0.0.1`. Anyone with the tunnel link (and password, if set) can see the currently synced track metadata and stream the track directly from YouTube via YouTube's IFrame Player API. Turning Listen Along or Discord RPC off stops `cloudflared.exe` immediately and clears room state.
+- **Livestream Status Check (`ytm_bridge.exe`):** For tracks playing with Discord RPC active, the local bridge may send an unauthenticated public HTTPS GET to `https://www.youtube.com/watch?v=<videoId>` strictly to check `isLiveNow` metadata without cookies or account credentials.
+- **Ghostery Adblock Filter List (Enabled by Default, Toggleable):** On startup or cache refresh, `@ghostery/adblocker-electron` fetches prebuilt ad-blocking filter lists over HTTPS.
+- **SponsorBlock API (Enabled by Default, Toggleable):** Sends only the first 4 hexadecimal characters of the SHA-256 hash of the current video ID (`https://sponsor.ajay.app/api/skipSegments/<4-char-prefix>`) along with your selected categories (k-anonymity lookup; full video IDs are not sent).
+- **Return YouTube Dislike API (Enabled by Default, Toggleable):** Sends the current 11-character YouTube video ID to `https://returnyoutubedislikeapi.com/votes?videoId=<videoId>` to display the community dislike count.
+- **GitHub Release Update Check:** Periodically sends an unauthenticated public HTTPS GET to `https://api.github.com/repos/Rikaremu/ytm-desktop/releases/latest` with only the app version in `User-Agent` to notify you when a newer release is published. No user data, cookies, or identifiers are sent, and nothing is downloaded automatically.
+- **Widevine CDM (castLabs ECS):** castLabs Electron may fetch Google's Widevine CDM component on first launch so DRM-protected YouTube Music tracks play properly.
+
+## 4. Data Sharing
+
+We do not collect, sell, rent, or transfer user data. No advertising SDKs or analytics scripts are included in the App.
+
+## 5. Non-Affiliation & Warranty
+
+YTM Desktop by Rika is an independent, unofficial project and is not affiliated with or endorsed by Google LLC, YouTube, Discord Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM USE OF THE SOFTWARE.
+
+## 6. Contact
+
+For privacy questions or bug reports, open an issue at: https://github.com/Rikaremu/ytm-desktop/issues
