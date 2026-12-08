@@ -24,15 +24,23 @@ Your YouTube Music session, settings, and Discord Rich Presence run locally on y
 
 ## Installation (Windows)
 
-1. Download `YTM Desktop by Rika Setup 1.0.0.exe` from the latest release.
+1. Download `YTM.Desktop.by.Rika.Setup.1.0.0.exe` from the latest [GitHub Release](https://github.com/Rikaremu/ytm-desktop/releases/latest).
 2. Run the installer. It installs per-user under `%LOCALAPPDATA%\Programs\YTM Desktop by Rika` with a Desktop and Start Menu shortcut, and bundles `ytm_bridge.exe` automatically.
 3. Launch YTM Desktop by Rika, sign in to YouTube Music if you want your library and playlists, and start playing. Discord Rich Presence connects automatically if Discord Desktop is running.
+
+### Verifying downloads
 
 You can verify the installer hash against [SHA256SUMS.txt](SHA256SUMS.txt) in PowerShell before running it:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\YTM Desktop by Rika Setup 1.0.0.exe"
+Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.0.exe"
 ```
+
+<!-- LATEST_VERIFICATION_START -->
+- Latest release (`v1.0.0`, `YTM.Desktop.by.Rika.Setup.1.0.0.exe`)
+  - SHA-256: `c977e61603617ec053138af6b3269d773c4969ac860dac6768da38d772de982b`
+  - VirusTotal: [View report](https://www.virustotal.com/gui/file/c977e61603617ec053138af6b3269d773c4969ac860dac6768da38d772de982b)
+<!-- LATEST_VERIFICATION_END -->
 
 The Windows installer is unsigned, so Windows SmartScreen may show an "Unknown publisher" prompt on first run (click **More info** -> **Run anyway**). Packaging leaves castLabs' Electron executable unmutated (`signAndEditExecutable: false`, `disableAsarIntegrity: true`) so Widevine Verified Media Path (VMP) verification stays intact.
 
