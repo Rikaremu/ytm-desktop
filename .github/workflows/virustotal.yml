@@ -137,7 +137,7 @@ jobs:
           if "<!-- LATEST_VERIFICATION_START -->" in readme:
               updated = re.sub(
                   r"<!-- LATEST_VERIFICATION_START -->.*?<!-- LATEST_VERIFICATION_END -->",
-                  new_block,
+                  lambda _: new_block,
                   readme,
                   flags=re.DOTALL,
               )
@@ -163,7 +163,7 @@ jobs:
           if "<!-- YTM_VERIFICATION_START -->" in body:
               new_body = re.sub(
                   r"<!-- YTM_VERIFICATION_START -->.*?<!-- YTM_VERIFICATION_END -->",
-                  rel_block,
+                  lambda _: rel_block,
                   body,
                   flags=re.DOTALL,
               )
