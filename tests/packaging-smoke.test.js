@@ -16,6 +16,11 @@ test("package.json pins CastLabs ECS +wvcus and disables rcedit VMP mutation", (
   assert.equal(pkg.build.disableAsarIntegrity, true);
   assert.equal(pkg.build.nsis.oneClick, true);
   assert.equal(pkg.build.nsis.perMachine, false);
+  assert.equal(pkg.build.nsis.include, "build/installer.nsh");
+  assert.ok(
+    pkg.build.extraResources.some((r) => r.from === "assets/icon.ico" && r.to === "icon.ico"),
+    "Expected assets/icon.ico in extraResources for custom shortcut icons"
+  );
   assert.equal(
     pkg.build.electronDownload.mirror,
     "https://github.com/castlabs/electron-releases/releases/download/"
@@ -29,6 +34,7 @@ test("required assets, frozen bridge, and legal files exist", () => {
     "CHANGELOG.md",
     "THIRD_PARTY_LICENSES.txt",
     ".github/FUNDING.yml",
+    "build/installer.nsh",
     "assets/icon.ico",
     "assets/icon.png",
     "assets/thumbar/prev.png",

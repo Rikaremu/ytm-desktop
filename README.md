@@ -24,7 +24,7 @@ Your YouTube Music session, settings, and Discord Rich Presence run locally on y
 
 ## Installation (Windows)
 
-1. Download `YTM.Desktop.by.Rika.Setup.1.0.0.exe` from the latest [GitHub Release](https://github.com/Rikaremu/ytm-desktop/releases/latest).
+1. Download the latest `YTM.Desktop.by.Rika.Setup.*.exe` from [GitHub Releases](https://github.com/Rikaremu/ytm-desktop/releases/latest).
 2. Run the installer. It installs per-user under `%LOCALAPPDATA%\Programs\YTM Desktop by Rika` with a Desktop and Start Menu shortcut, and bundles `ytm_bridge.exe` automatically.
 3. Launch YTM Desktop by Rika, sign in to YouTube Music if you want your library and playlists, and start playing. Discord Rich Presence connects automatically if Discord Desktop is running.
 
@@ -33,7 +33,7 @@ Your YouTube Music session, settings, and Discord Rich Presence run locally on y
 You can verify the installer hash against [SHA256SUMS.txt](SHA256SUMS.txt) in PowerShell before running it:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.0.exe"
+Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.1.exe"
 ```
 
 <!-- LATEST_VERIFICATION_START -->
@@ -57,7 +57,7 @@ npm run dist
 
 - `npm install` fetches castLabs ECS (`v45.5.0+wvcus`) automatically via `postinstall`.
 - `npm test` runs the full Node unit test suite (`tests/*.test.js`).
-- `npm run dist` builds the per-user NSIS installer (`dist/YTM Desktop by Rika Setup 1.0.0.exe`) and unpacked directory (`dist/win-unpacked/`).
+- `npm run dist` builds the per-user NSIS installer (`dist/YTM Desktop by Rika Setup <version>.exe`) and unpacked directory (`dist/win-unpacked/`).
 
 ## Project layout
 
@@ -70,6 +70,7 @@ ytm-desktop/
 │   ├── renderer/             # Frameless titlebar + Mini-Player (shell/) and settings UI (popover/)
 │   └── shared/               # Pure shared modules (settings schema, tracker, EQ, ad-pruner, NonStop, RYD)
 ├── resources/bridge/         # Bundled frozen ytm_bridge.exe and isolated config.json (port 28453)
+├── build/                    # NSIS installer hook for custom shortcut icons
 ├── assets/                   # Original app icons (.ico, .png) and Windows taskbar thumbar glyphs
 ├── scripts/                  # Pure-Node icon generator (generate-icons.js)
 ├── tests/                    # Unit and packaging smoke tests

@@ -1,5 +1,10 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-09 (v1.0.1 — Custom Desktop & Start Menu Shortcut Icons)
+
+### Fixed
+- **Desktop & Start Menu Shortcut Icons:** Bundled `assets/icon.ico` to `resources/icon.ico` and added an NSIS `customInstall` hook (`build/installer.nsh`) that points both Desktop and Start Menu shortcuts to our custom crimson app icon (and refreshes Windows Explorer's icon cache) without mutating castLabs' signed Electron executable (`Widevine VMP` remains intact).
+
 ## Date: 2026-12-08 (v1.0.0 — Initial Windows Release)
 
 ### Core Desktop Wrapper & Playback
