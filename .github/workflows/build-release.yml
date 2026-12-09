@@ -59,7 +59,7 @@ jobs:
 
       - name: Build Windows NSIS installer and unpacked directory
         shell: pwsh
-        run: npm run dist
+        run: npm run dist -- --publish never
 
       - name: Verify castLabs binary parity and generate SHA-256 checksum
         shell: pwsh
