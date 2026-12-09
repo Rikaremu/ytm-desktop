@@ -1,0 +1,100 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "build/**"
+      - "resources/bridge/**"
+      - "scripts/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "LICENSE"
+      - "THIRD_PARTY_LICENSES.txt"
+      - ".github/workflows/build-release.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "build/**"
+      - "resources/bridge/**"
+      - "scripts/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - "LICENSE"
+      - "THIRD_PARTY_LICENSES.txt"
+      - ".github/workflows/build-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies (including castLabs ECS)
+        shell: pwsh
+        run: npm ci
+
+      - name: Run unit and packaging tests
+        shell: pwsh
+        run: npm test
+
+      - name: Build Windows NSIS installer and unpacked directory
+        shell: pwsh
+        run: npm run dist
+
+      - name: Verify castLabs binary parity and generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $ver = $pkg.version
+
+          $orig = (Get-FileHash -Algorithm SHA256 "node_modules\electron\dist\electron.exe").Hash
+          $pack = (Get-FileHash -Algorithm SHA256 "dist\win-unpacked\YTM Desktop by Rika.exe").Hash
+          if ($orig -ne $pack) {
+            throw "CastLabs Electron binary was mutated during packaging! ($orig != $pack)"
+          }
+          Write-Host "Verified castLabs Electron binary parity (SHA-256: $orig)"
+
+          if (-not (Test-Path "dist\win-unpacked\resources\icon.ico")) {
+            throw "Missing dist\win-unpacked\resources\icon.ico"
+          }
+          if (Test-Path "dist\win-unpacked\resources\bridge\cloudflared.exe") {
+            throw "cloudflared.exe must not be bundled in the installer"
+          }
+
+          $installer = "dist\YTM Desktop by Rika Setup $ver.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Expected installer not found: $installer"
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          "$hash  YTM.Desktop.by.Rika.Setup.$ver.exe" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload unsigned Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ytm-desktop-windows-unsigned
+          path: |
+            dist/YTM Desktop by Rika Setup *.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
