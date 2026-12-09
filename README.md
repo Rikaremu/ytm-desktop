@@ -81,6 +81,10 @@ ytm-desktop/
 └── THIRD_PARTY_LICENSES.txt  # Upstream open-source and API notices
 ```
 
+## Planned
+
+- Linux support (AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and MPRIS media controls).
+
 ## Contributing
 
 Bug reports, feature ideas, and pull requests are welcome.
