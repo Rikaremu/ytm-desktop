@@ -33,7 +33,7 @@ Your YouTube Music session, settings, and Discord Rich Presence run locally on y
 You can verify the installer hash against [SHA256SUMS.txt](SHA256SUMS.txt) in PowerShell before running it:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.1.exe"
+Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.2.exe"
 ```
 
 <!-- LATEST_VERIFICATION_START -->
