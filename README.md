@@ -89,6 +89,9 @@ ytm-desktop/
 ## Planned
 
 - Linux support (AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and MPRIS media controls).
+- Karaoke / synced lyrics view.
+- Last.fm scrobbling.
+- Offline downloads / playback support (for authorized/personal offline listening).
 
 ## Contributing
 
