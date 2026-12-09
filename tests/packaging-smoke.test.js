@@ -35,11 +35,9 @@ test("required assets, frozen bridge, and legal files exist", () => {
   for (const rel of [
     "LICENSE",
     "PRIVACY_POLICY.md",
-    "CODE_SIGNING_POLICY.md",
     "CHANGELOG.md",
     "THIRD_PARTY_LICENSES.txt",
     ".github/FUNDING.yml",
-    ".github/workflows/build-release.yml",
     "build/installer.nsh",
     "assets/icon.ico",
     "assets/icon.png",

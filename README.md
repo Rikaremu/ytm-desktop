@@ -44,10 +44,6 @@ Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.0.2.exe"
 
 The Windows installer is unsigned, so Windows SmartScreen may show an "Unknown publisher" prompt on first run (click **More info** -> **Run anyway**). Packaging leaves castLabs' Electron executable unmutated (`signAndEditExecutable: false`, `disableAsarIntegrity: true`) so Widevine Verified Media Path (VMP) verification stays intact.
 
-### Code signing
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing scope, team roles, and GitHub Actions build provenance.
-
 ## Building from source
 
 Requires Windows x64 and Node.js 22+ (tested on Node.js 26 LTS).
@@ -79,7 +75,6 @@ ytm-desktop/
 ├── scripts/                  # Pure-Node icon generator (generate-icons.js)
 ├── tests/                    # Unit and packaging smoke tests
 ├── PRIVACY_POLICY.md         # Local storage and network disclosures
-├── CODE_SIGNING_POLICY.md    # SignPath Foundation code signing & provenance policy
 ├── CHANGELOG.md              # Release history
 ├── SHA256SUMS.txt            # Installer SHA-256 verification hash
 ├── LICENSE                   # GNU General Public License v3.0 (GPL-3.0-or-later)
