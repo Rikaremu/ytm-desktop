@@ -77,7 +77,7 @@ ytm-desktop/
 ├── PRIVACY_POLICY.md         # Local storage and network disclosures
 ├── CHANGELOG.md              # Release history
 ├── SHA256SUMS.txt            # Installer SHA-256 verification hash
-├── LICENSE                   # Source-Available Freeware License (All Rights Reserved)
+├── LICENSE                   # GNU General Public License v3.0 (GPL-3.0-or-later)
 └── THIRD_PARTY_LICENSES.txt  # Upstream open-source and API notices
 ```
 
@@ -86,13 +86,13 @@ ytm-desktop/
 Bug reports, feature ideas, and pull requests are welcome.
 
 - Found a bug or a YouTube Music layout change? Open an [Issue](https://github.com/Rikaremu/ytm-desktop/issues).
-- Want to submit a fix or improvement? Fork this repo on GitHub and open a pull request back to `Rikaremu/ytm-desktop`. Submitting a PR means you agree to Section 4 of [LICENSE](LICENSE).
+- Want to submit a fix or improvement? Fork this repo on GitHub and open a pull request back to `Rikaremu/ytm-desktop`. Contributions are accepted under the same [GNU GPL v3.0](LICENSE) license.
 - If you find YTM Desktop useful and want to leave an optional tip, you can support development on [Buy Me a Coffee](https://buymeacoffee.com/rikarem). Tips are strictly voluntary personal support and are never payment for YouTube, SponsorBlock, or any third-party service.
 
 ## License
 
-Free for personal use, source-available, all rights reserved.
+Copyright (c) 2026 Rika (`Rikaremu`). Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`).
 
-You can download, run, and read YTM Desktop by Rika for personal, non-commercial use. You may not copy, modify, fork for distribution, redistribute, repackage, or use any code or assets from this project in commercial, corporate, or third-party projects without written permission from Rika (`Rikaremu`). See [LICENSE](LICENSE) for full terms and [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for upstream open-source and API notices.
+You are free to use, study, share, and modify this software under the terms of [LICENSE](LICENSE). Any modified or redistributed versions must remain open source under GPLv3, include corresponding source code, and preserve original copyright notices. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for upstream open-source and external API notices.
 
-YTM Desktop by Rika is an independent, unofficial desktop wrapper and is not affiliated with or endorsed by Google LLC, YouTube, Discord Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike. Provided "as is" without warranty.
+YTM Desktop by Rika is an independent, unofficial desktop wrapper and is not affiliated with or endorsed by Google LLC, YouTube, Discord Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike. Provided "as is" without warranty of any kind.

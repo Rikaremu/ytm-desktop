@@ -1,5 +1,10 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-09 (License — Relicense to GNU GPL v3.0)
+
+### Changed
+- **Open-Source License (GPL-3.0-or-later):** Switched the project license from Source-Available Freeware to the official **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`) in `LICENSE`, `package.json`, `README.md`, and `THIRD_PARTY_LICENSES.txt`.
+
 ## Date: 2026-12-09 (v1.0.1 — Custom Desktop & Start Menu Shortcut Icons)
 
 ### Fixed

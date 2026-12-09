@@ -1,10 +1,15 @@
 THIRD-PARTY LICENSES & NOTICES — YTM Desktop by Rika
 
+YTM Desktop by Rika is Copyright (c) 2026 Rika (Rikaremu) and licensed under
+the GNU General Public License v3.0 or later (see LICENSE).
+
 YTM Desktop by Rika is an independent, unofficial desktop wrapper for YouTube
 Music and is not affiliated with or endorsed by Google LLC, YouTube, Discord
 Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike.
 
-The following third-party software components and services are used or bundled:
+The following third-party software components and external runtime APIs are
+used or bundled under their respective licenses (external API data accessed at
+runtime remains under its own terms and is not part of the GPLv3 codebase):
 
 1. Electron & Chromium
    - License: MIT License (Electron), BSD-3-Clause and various open-source

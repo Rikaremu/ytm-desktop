@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "description": "YTM Desktop by Rika — All-in-One Windows desktop wrapper for YouTube Music",
   "author": "Rika <55464905+Rikaremu@users.noreply.github.com>",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "main": "src/main/main.js",
   "scripts": {
@@ -24,7 +24,7 @@
   "build": {
     "appId": "com.rikaremu.ytm-desktop",
     "productName": "YTM Desktop by Rika",
-    "copyright": "Copyright (c) 2026 Rika. All Rights Reserved.",
+    "copyright": "Copyright (c) 2026 Rika (Rikaremu)",
     "directories": {
       "output": "dist"
     },

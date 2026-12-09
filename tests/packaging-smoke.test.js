@@ -9,6 +9,10 @@ const ROOT = path.resolve(__dirname, "..");
 
 test("package.json pins CastLabs ECS +wvcus and disables rcedit VMP mutation", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  assert.equal(pkg.license, "GPL-3.0-or-later");
+  const licenseText = fs.readFileSync(path.join(ROOT, "LICENSE"), "utf8");
+  assert.match(licenseText, /GNU GENERAL PUBLIC LICENSE/);
+  assert.match(licenseText, /Version 3, 29 June 2007/);
   assert.equal(pkg.build.appId, "com.rikaremu.ytm-desktop");
   assert.equal(pkg.build.productName, "YTM Desktop by Rika");
   assert.match(pkg.devDependencies.electron, /castlabs\/electron-releases#v\d+\.\d+\.\d+\+wvcus/);
