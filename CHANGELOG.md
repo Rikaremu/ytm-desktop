@@ -1,5 +1,13 @@
 # YTM Desktop by Rika Changelog
 
+## Unreleased
+
+### Added
+- **Automatic updates:** When a newer GitHub release exists, the installer is downloaded in the background and verified against the SHA-256 digest GitHub publishes for the asset (a mismatch is discarded and never run). The titlebar pill and Settings banner then show **Restart & update**. Clicking it closes the app, runs the installer silently, and reopens the new version, with no prompts.
+
+### Fixed
+- **Launching with Windows before the network is up:** A failed or offline-rendered YouTube Music page is now reloaded automatically (with backoff) as soon as connectivity returns, instead of staying dead until the app was restarted. The update check and ad-filter download are also retried on reconnect, and the ad-filter download no longer holds up the first page load.
+
 ## Date: 2026-12-09 (v1.0.2 — Relicense to GNU GPL v3.0)
 
 ### Changed

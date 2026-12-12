@@ -31,7 +31,7 @@ const IPC = Object.freeze({
   UPDATE_STATUS: "ytm:update-status",
   UPDATE_GET: "ytm:update-get",
   UPDATE_CHECK: "ytm:update-check",
-  UPDATE_OPEN: "ytm:update-open",
+  UPDATE_INSTALL: "ytm:update-install",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({

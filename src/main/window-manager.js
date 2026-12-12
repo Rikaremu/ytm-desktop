@@ -282,6 +282,18 @@ function createWindowManager({
     }
   }
 
+  // Used by offline recovery: after a failed load the view sits on an error page, so reloading
+  // it would just re-render the error. Navigate to the URL that actually failed instead.
+  function reloadYtm(failedUrl) {
+    if (!ytmView || ytmView.webContents.isDestroyed()) return;
+    const wc = ytmView.webContents;
+    if (wc.getURL().startsWith("https://music.youtube.com")) {
+      wc.reload();
+    } else {
+      wc.loadURL(typeof failedUrl === "string" && failedUrl ? failedUrl : YTM_URL);
+    }
+  }
+
   function showAndFocus() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -325,6 +337,7 @@ function createWindowManager({
   return {
     create,
     loadYtm,
+    reloadYtm,
     showAndFocus,
     toggleMiniMode,
     togglePopover,

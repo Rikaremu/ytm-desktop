@@ -27,6 +27,12 @@ function isAllowedReleaseUrl(rawUrl) {
   return rawUrl.startsWith(RELEASES_PAGE_PREFIX);
 }
 
+function parseAssetDigest(raw) {
+  if (typeof raw !== "string") return null;
+  const match = raw.trim().match(/^sha256:([0-9a-fA-F]{64})$/);
+  return match ? match[1].toLowerCase() : null;
+}
+
 function parseReleasePayload(data) {
   if (!data || typeof data !== "object" || data.draft || data.prerelease) return null;
   const parsed = parseSemver(data.tag_name);
@@ -34,6 +40,8 @@ function parseReleasePayload(data) {
   if (!isAllowedReleaseUrl(data.html_url)) return null;
 
   let downloadUrl = null;
+  let sha256 = null;
+  let size = null;
   if (Array.isArray(data.assets)) {
     const exeAsset = data.assets.find(
       (a) =>
@@ -44,6 +52,8 @@ function parseReleasePayload(data) {
     );
     if (exeAsset) {
       downloadUrl = exeAsset.browser_download_url;
+      sha256 = parseAssetDigest(exeAsset.digest);
+      size = Number.isFinite(exeAsset.size) && exeAsset.size > 0 ? exeAsset.size : null;
     }
   }
 
@@ -52,6 +62,8 @@ function parseReleasePayload(data) {
     name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : `v${parsed.join(".")}`,
     releaseUrl: data.html_url,
     downloadUrl,
+    sha256,
+    size,
   };
 }
 

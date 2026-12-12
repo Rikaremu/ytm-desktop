@@ -1,7 +1,8 @@
 "use strict";
 
 const path = require("node:path");
-const { app, clipboard, ipcMain, session, shell } = require("electron");
+const { spawn } = require("node:child_process");
+const { app, clipboard, ipcMain, net, session, shell } = require("electron");
 const electron = require("electron");
 
 const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shared/constants");
@@ -15,6 +16,7 @@ const { createAdblocker } = require("./adblocker");
 const { createSponsorBlockClient } = require("./sponsorblock");
 const { createRydClient } = require("./ryd");
 const { createUpdateChecker } = require("./updater");
+const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
 const { isAllowedReleaseUrl } = require("../shared/updater-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
@@ -52,6 +54,7 @@ let adblocker = null;
 let sponsorBlock = null;
 let rydClient = null;
 let updateChecker = null;
+let networkRecovery = null;
 let lastPlaybackState = null;
 let emeState = { active: false };
 let cloudflaredDownloading = false;
@@ -278,10 +281,11 @@ function registerIpcHandlers(ytmSession) {
     return updateChecker.checkNow();
   });
 
-  ipcMain.handle(IPC.UPDATE_OPEN, (ev) => {
+  ipcMain.handle(IPC.UPDATE_INSTALL, (ev) => {
     if (!isTrustedUiSender(ev) || !updateChecker) return false;
-    const st = updateChecker.getStatus();
-    const targetUrl = st.releaseUrl;
+    // Verified installer is ready: quit and let it run. Otherwise fall back to the release page.
+    if (updateChecker.installAndQuit()) return true;
+    const targetUrl = updateChecker.getStatus().releaseUrl;
     if (isAllowedReleaseUrl(targetUrl)) {
       shell.openExternal(targetUrl);
       return true;
@@ -349,6 +353,14 @@ app.whenReady().then(async () => {
   rydClient = createRydClient();
   updateChecker = createUpdateChecker({
     currentVersion: pkg.version || "1.0.0",
+    downloadDir: path.join(userData, "updates"),
+    spawnFn: spawn,
+    // Run the installer only after this process has fully exited so it can replace our files.
+    scheduleOnExit: (fn) => app.once("quit", fn),
+    quitApp: () => {
+      isQuitting = true;
+      app.quit();
+    },
     onStatus: (status) => {
       if (windowManager) windowManager.broadcastToUi(IPC.UPDATE_STATUS, status);
     },
@@ -380,6 +392,26 @@ app.whenReady().then(async () => {
   });
 
   const { ytmView } = windowManager.create();
+
+  // Launching with Windows often beats the network. Reload the page (and retry the things that
+  // failed at boot) as soon as connectivity returns instead of leaving a dead window.
+  networkRecovery = createNetworkRecovery({
+    isOnline: () => net.isOnline(),
+    reload: (failedUrl) => windowManager.reloadYtm(failedUrl),
+  });
+  const ytmContents = ytmView.webContents;
+  ytmContents.on("did-start-loading", () => networkRecovery.markLoadStart());
+  ytmContents.on("did-fail-load", (_ev, errorCode, _desc, validatedUrl, isMainFrame) => {
+    if (isMainFrame && isNetworkErrorCode(errorCode)) networkRecovery.markFailed(validatedUrl);
+  });
+  ytmContents.on("did-finish-load", () => networkRecovery.markLoaded());
+  networkRecovery.onReconnect(() => {
+    if (updateChecker) updateChecker.checkNow();
+    if (adblocker && !adblocker.isReady()) {
+      adblocker.init(ytmSession, settingsStore.get().adblock);
+    }
+  });
+  networkRecovery.start();
 
   applySessionHardening(app, ytmSession, ytmView.webContents, {
     openExternal: (url) => shell.openExternal(url),
@@ -422,7 +454,11 @@ app.whenReady().then(async () => {
   bridgeManager.syncSettings(initialSettings);
   bridgeManager.start();
   updateChecker.start();
-  await adblocker.init(ytmSession, initialSettings.adblock);
+  // Don't let a slow or offline ad-filter download hold up the first page load.
+  await Promise.race([
+    adblocker.init(ytmSession, initialSettings.adblock),
+    new Promise((resolve) => setTimeout(resolve, 6000)),
+  ]);
   windowManager.loadYtm(YTM_URL);
 });
 
@@ -433,6 +469,7 @@ app.on("before-quit", (ev) => {
   ev.preventDefault();
   quitHandled = true;
   if (updateChecker) updateChecker.stop();
+  if (networkRecovery) networkRecovery.stop();
   if (osIntegration) osIntegration.destroy();
   bridgeManager.stop().finally(() => {
     app.quit();

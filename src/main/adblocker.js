@@ -9,7 +9,19 @@ function createAdblocker({ cachePath }) {
   let activeSession = null;
   let enabled = false;
 
-  async function init(ytmSession, initialEnabled) {
+  let initPromise = null;
+
+  function init(ytmSession, initialEnabled) {
+    // A retry (e.g. after the network comes back) must not race a still-running first attempt.
+    if (!initPromise) {
+      initPromise = doInit(ytmSession, initialEnabled).finally(() => {
+        initPromise = null;
+      });
+    }
+    return initPromise;
+  }
+
+  async function doInit(ytmSession, initialEnabled) {
     activeSession = ytmSession;
     enabled = Boolean(initialEnabled);
     try {
@@ -82,6 +94,7 @@ function createAdblocker({ cachePath }) {
   return {
     init,
     setEnabled,
+    isReady: () => blocker !== null,
     isEnabled: () => enabled,
   };
 }

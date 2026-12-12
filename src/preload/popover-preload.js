@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
   openExternal: (key) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, key),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET),
   checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
-  openUpdateRelease: () => ipcRenderer.invoke(IPC.UPDATE_OPEN),
+  installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
   onUpdateStatus: (cb) => {
     const handler = (_ev, status) => cb(status);

@@ -140,7 +140,11 @@ document.getElementById("btn-back").addEventListener("click", () => window.shell
 document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
 btnRpcPill.addEventListener("click", () => window.shellApi.togglePopover());
-btnUpdatePill.addEventListener("click", () => window.shellApi.openUpdateRelease());
+let latestUpdate = null;
+btnUpdatePill.addEventListener("click", () => {
+  if (latestUpdate && latestUpdate.downloading) return;
+  window.shellApi.installUpdate();
+});
 btnEmePill.addEventListener("click", () => window.shellApi.disableEqAndReload());
 btnSettings.addEventListener("click", () => window.shellApi.togglePopover());
 document.getElementById("btn-mini").addEventListener("click", () => window.shellApi.toggleMini());
@@ -196,11 +200,20 @@ window.shellApi.onSettingsChanged((s) => {
 });
 
 function renderUpdatePill(u) {
+  latestUpdate = u || null;
   const show = Boolean(u && u.available && u.latestVersion);
   btnUpdatePill.classList.toggle("hidden", !show);
-  if (show) {
+  if (!show) return;
+  if (u.ready) {
+    btnUpdatePill.textContent = `Restart to update v${u.latestVersion}`;
+    btnUpdatePill.title = `v${u.latestVersion} is downloaded and verified — click to close the app, install it, and reopen`;
+  } else if (u.downloading) {
+    const pct = typeof u.progress === "number" ? ` ${u.progress}%` : "";
+    btnUpdatePill.textContent = `Updating${pct}…`;
+    btnUpdatePill.title = `Downloading v${u.latestVersion}`;
+  } else {
     btnUpdatePill.textContent = `Update v${u.latestVersion}`;
-    btnUpdatePill.title = `YTM Desktop v${u.latestVersion} is available — click to download from GitHub`;
+    btnUpdatePill.title = `v${u.latestVersion} is available — click to download from GitHub`;
   }
 }
 

@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld("shellApi", {
   getEmeStatus: () => ipcRenderer.invoke(IPC.EQ_EME_GET),
   disableEqAndReload: () => ipcRenderer.invoke(IPC.EQ_DISABLE_RELOAD),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET),
-  openUpdateRelease: () => ipcRenderer.invoke(IPC.UPDATE_OPEN),
+  installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
   onUpdateStatus: (cb) => {
     const handler = (_ev, status) => cb(status);
     ipcRenderer.on(IPC.UPDATE_STATUS, handler);

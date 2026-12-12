@@ -113,18 +113,36 @@ if (footerVer) {
 }
 btnLinkGithub.addEventListener("click", () => window.popoverApi.openExternal("github"));
 btnLinkCoffee.addEventListener("click", () => window.popoverApi.openExternal("coffee"));
-btnOpenUpdate.addEventListener("click", () => window.popoverApi.openUpdateRelease());
+btnOpenUpdate.addEventListener("click", () => window.popoverApi.installUpdate());
 
 let verResetTimer = null;
 function renderUpdateState(u, manual = false) {
   const show = Boolean(u && u.available && u.latestVersion);
   updateBanner.classList.toggle("hidden", !show);
   if (show) {
-    updateBannerText.textContent = `Update v${u.latestVersion} available`;
+    if (u.ready) {
+      updateBannerText.textContent = `v${u.latestVersion} downloaded and ready`;
+      btnOpenUpdate.textContent = "Restart & update";
+      btnOpenUpdate.classList.remove("hidden");
+    } else if (u.downloading) {
+      const pct = typeof u.progress === "number" ? ` ${u.progress}%` : "";
+      updateBannerText.textContent = `Downloading v${u.latestVersion}${pct}`;
+      btnOpenUpdate.classList.add("hidden");
+    } else {
+      updateBannerText.textContent = u.error
+        ? `v${u.latestVersion} available (auto-download failed)`
+        : `Update v${u.latestVersion} available`;
+      btnOpenUpdate.textContent = "Download";
+      btnOpenUpdate.classList.remove("hidden");
+    }
   }
   if (manual && footerVer) {
     if (verResetTimer) clearTimeout(verResetTimer);
-    footerVer.textContent = show ? `v${u.latestVersion} ready` : "Up to date";
+    footerVer.textContent = show
+      ? `v${u.latestVersion} found`
+      : u && u.networkError
+        ? "Offline"
+        : "Up to date";
     verResetTimer = setTimeout(() => {
       footerVer.textContent = `v${appVer}`;
     }, 2400);
