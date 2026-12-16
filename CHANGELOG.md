@@ -1,5 +1,14 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-16 (v1.1.1 — Shortened YouTube URL Fix, Search Bar Redirect & Unavailable-Video Fallback)
+
+### Fixed
+- **Shortened & copy-pasted YouTube links (`youtu.be/...`):** Hardened `extractYoutubeVideoId` and `buildYoutubeNavTarget` to handle protocol-less links (`youtu.be/obLSGG-oEyw`, `music.youtube.com/watch?v=...`), `www.youtu.be` / `m.youtu.be` / `youtube-nocookie.com`, wrapped quotes/Discord `<...>` brackets, invisible zero-width Unicode chars (`\u200B`/`\uFEFF`), share text containing a URL, `/shorts/`, `/v/`, `/attribution_link`, playlist URLs (`?list=...`), and `?t=` start timestamps. Raised the input limit to 500 chars and hardened `loadYtm` against redirect abort rejections.
+- **Non-music YouTube video fallback:** When opening a niche/non-music YouTube link causes `music.youtube.com` to show `"Video unavailable"`, the app now automatically switches to `https://www.youtube.com/watch?v=<id>` inside the window so playback works cleanly.
+
+### Added
+- **YouTube Music top search bar link redirect:** Pasting any `youtu.be/...` or `youtube.com/...` URL directly into YouTube Music's own top search bar now opens the track or playlist immediately instead of running a text search.
+
 ## Date: 2026-12-16 (v1.1.0 — Auto-Updates, Offline Recovery, Synced Lyrics, Smooth Fade, Sleep Timer, A–B Loop & Last.fm)
 
 ### Added
