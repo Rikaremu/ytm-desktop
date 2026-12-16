@@ -314,7 +314,14 @@ function createWindowManager({
 
   function loadYtm(url = YTM_URL) {
     if (ytmView && !ytmView.webContents.isDestroyed()) {
-      ytmView.webContents.loadURL(url);
+      return ytmView.webContents.loadURL(url).catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
+  function focusYtm() {
+    if (ytmView && !ytmView.webContents.isDestroyed()) {
+      ytmView.webContents.focus();
     }
   }
 
@@ -326,7 +333,7 @@ function createWindowManager({
     if (wc.getURL().startsWith("https://music.youtube.com")) {
       wc.reload();
     } else {
-      wc.loadURL(typeof failedUrl === "string" && failedUrl ? failedUrl : YTM_URL);
+      wc.loadURL(typeof failedUrl === "string" && failedUrl ? failedUrl : YTM_URL).catch(() => {});
     }
   }
 
@@ -373,6 +380,7 @@ function createWindowManager({
   return {
     create,
     loadYtm,
+    focusYtm,
     reloadYtm,
     showAndFocus,
     toggleMiniMode,

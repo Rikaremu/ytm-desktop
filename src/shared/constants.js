@@ -46,6 +46,7 @@ const IPC = Object.freeze({
   OPEN_YT_QUERY: "ytm:open-yt-query",
   YTM_URL_STATE: "ytm:url-state",
   YTM_URL_GET: "ytm:url-get",
+  YTM_VIDEO_UNAVAILABLE: "ytm:video-unavailable",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({

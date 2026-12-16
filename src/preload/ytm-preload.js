@@ -67,6 +67,7 @@ let toastShadow = null;
 let rydVideoId = null;
 let rydVotes = null;
 let lastNonStopClickAt = 0;
+let reportedUnavailableVideoId = null;
 
 function pushConfigToMainWorld() {
   try {
@@ -802,6 +803,28 @@ ipcRenderer.on(IPC.AB_LOOP_CMD, (_ev, cmd) => {
   }
 });
 
+function checkVideoUnavailable() {
+  if (window.location.pathname !== "/watch") {
+    reportedUnavailableVideoId = null;
+    return;
+  }
+  const vid = extractVideoIdFromUrl(window.location.href);
+  if (!vid || vid === reportedUnavailableVideoId) return;
+  const v = getPrimaryVideo();
+  if (v && v.readyState > 0) return;
+  const errEl = document.querySelector(
+    ".ytp-error-content-wrap-reason, yt-player-error-message-renderer"
+  );
+  if (!errEl) return;
+  const style = window.getComputedStyle(errEl);
+  if (style.display === "none" || style.visibility === "hidden") return;
+  const txt = (errEl.textContent || "").trim();
+  if (/video unavailable|song is unavailable|not available/i.test(txt)) {
+    reportedUnavailableVideoId = vid;
+    ipcRenderer.send(IPC.YTM_VIDEO_UNAVAILABLE, { videoId: vid });
+  }
+}
+
 function startObservers() {
   pushConfigToMainWorld();
 
@@ -820,6 +843,7 @@ function startObservers() {
   hookVideo();
   setInterval(() => {
     dismissContinueWatchingIfPresent();
+    checkVideoUnavailable();
     sendUpdate(false);
   }, 1500);
   fadeInterval = setInterval(() => {

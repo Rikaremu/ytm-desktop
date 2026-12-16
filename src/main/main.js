@@ -21,7 +21,11 @@ const { createLastFmClient } = require("./lastfm");
 const { createUpdateChecker } = require("./updater");
 const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
 const { isAllowedReleaseUrl } = require("../shared/updater-core");
-const { extractYoutubeVideoId, buildYoutubeNavTarget } = require("../shared/youtube-url-core");
+const {
+  extractYoutubeVideoId,
+  parseExplicitYoutubeUrl,
+  buildYoutubeNavTarget,
+} = require("../shared/youtube-url-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
 const pkg = require("../../package.json");
@@ -66,6 +70,8 @@ let lastPlaybackState = null;
 let emeState = { active: false };
 let abLoopState = { a: null, b: null, active: false };
 let ytmUrlState = { onYoutube: false, videoId: null };
+let pendingVideoFallback = null;
+let lastInterceptedSearch = { query: "", at: 0 };
 let cloudflaredDownloading = false;
 let listenAlongCancelRequested = false;
 
@@ -397,15 +403,35 @@ function registerIpcHandlers(ytmSession) {
   ipcMain.handle(IPC.OPEN_YT_QUERY, (ev, rawInput) => {
     if (!isTrustedUiSender(ev)) return { ok: false };
     if (rawInput === "__home__") {
+      pendingVideoFallback = null;
       windowManager.closePopover();
       windowManager.loadYtm(YTM_URL);
+      windowManager.focusYtm();
       return { ok: true, url: YTM_URL };
     }
     const target = buildYoutubeNavTarget(rawInput);
     if (!target) return { ok: false };
+    pendingVideoFallback =
+      target.mode === "ytm_video" && target.videoId
+        ? { videoId: target.videoId, expiresAt: Date.now() + 12000 }
+        : null;
     windowManager.closePopover();
     windowManager.loadYtm(target.url);
+    windowManager.focusYtm();
     return { ok: true, ...target };
+  });
+
+  ipcMain.on(IPC.YTM_VIDEO_UNAVAILABLE, (ev, payload) => {
+    if (!isYtmSender(ev) || !payload || typeof payload.videoId !== "string") return;
+    if (
+      pendingVideoFallback &&
+      pendingVideoFallback.videoId === payload.videoId &&
+      Date.now() < pendingVideoFallback.expiresAt
+    ) {
+      const vid = pendingVideoFallback.videoId;
+      pendingVideoFallback = null;
+      windowManager.loadYtm(`https://www.youtube.com/watch?v=${vid}`);
+    }
   });
 
   ipcMain.handle(IPC.YTM_URL_GET, (ev) => {
@@ -555,6 +581,22 @@ app.whenReady().then(async () => {
       if (host === "www.youtube.com" || host === "m.youtube.com" || host === "youtube.com") {
         onYoutube = true;
         videoId = extractYoutubeVideoId(rawUrl);
+      } else if (host === "music.youtube.com" && u.pathname === "/search") {
+        // Intercept YouTube / youtu.be URLs pasted directly into YTM's top search bar
+        const q = (u.searchParams.get("q") || "").trim();
+        const explicit = q ? parseExplicitYoutubeUrl(q) : null;
+        if (
+          explicit &&
+          !(lastInterceptedSearch.query === q && Date.now() - lastInterceptedSearch.at < 3000)
+        ) {
+          lastInterceptedSearch = { query: q, at: Date.now() };
+          pendingVideoFallback =
+            explicit.mode === "ytm_video" && explicit.videoId
+              ? { videoId: explicit.videoId, expiresAt: Date.now() + 12000 }
+              : null;
+          windowManager.loadYtm(explicit.url);
+          return;
+        }
       }
     } catch (_) {}
     if (ytmUrlState.onYoutube !== onYoutube || ytmUrlState.videoId !== videoId) {
