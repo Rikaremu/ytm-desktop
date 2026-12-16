@@ -16,6 +16,14 @@ const {
 } = require("../src/main/bridge-manager");
 const { hasCloudflared, ensureCloudflared } = require("../src/main/cloudflared");
 
+async function waitFor(predicate, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
 test("encodeNativeMessage + createFrameDecoder round-trips UTF-8 and emoji JSON", () => {
   const received = [];
   const decoder = createFrameDecoder((msg) => received.push(msg));
@@ -140,11 +148,11 @@ test("createBridgeManager completes READY handshake, sends UPDATE, and shuts dow
 
   try {
     mgr.start();
-    await new Promise((r) => setTimeout(r, 250));
+    await waitFor(() => mgr.getStatus().connected);
     assert.equal(mgr.getStatus().connected, true);
     mgr.sendUpdate({ type: "STATE", title: "Test Song", paused: false });
     mgr.send({ type: "PING" });
-    await new Promise((r) => setTimeout(r, 200));
+    await waitFor(() => mgr.getStatus().tunnelUrl === "https://demo-room.trycloudflare.com");
     assert.equal(mgr.getStatus().tunnelUrl, "https://demo-room.trycloudflare.com");
 
     await mgr.stop();
@@ -268,7 +276,7 @@ test("bridge tunnel poll ignores stale tunnel_url.txt in Master mode and waits f
   try {
     mgr.syncSettings({ rpcEnabled: true, listenAlong: true, roomPasswordEnabled: false, roomPassword: "" });
     mgr.start();
-    await new Promise((r) => setTimeout(r, 320));
+    await waitFor(() => mgr.getStatus().tunnelUrl === "https://fresh-live-room.trycloudflare.com");
     // Must pick up the fresh PONG URL, NOT the stale tunnel_url.txt
     assert.equal(mgr.getStatus().tunnelUrl, "https://fresh-live-room.trycloudflare.com");
 
@@ -357,7 +365,7 @@ test("disabling rpcEnabled while listenAlong is true sends TUNNEL_OFF and CLEAR 
   try {
     mgr.syncSettings({ rpcEnabled: true, listenAlong: true, roomPasswordEnabled: false, roomPassword: "" });
     mgr.start();
-    await new Promise((r) => setTimeout(r, 250));
+    await waitFor(() => sentTypes.includes("TUNNEL_ON"));
     assert.ok(sentTypes.includes("TUNNEL_ON"));
 
     sentTypes.length = 0;
@@ -370,6 +378,81 @@ test("disabling rpcEnabled while listenAlong is true sends TUNNEL_OFF and CLEAR 
     sentTypes.length = 0;
     mgr.syncSettings({ rpcEnabled: true, listenAlong: true, roomPasswordEnabled: false, roomPassword: "" });
     assert.ok(sentTypes.includes("TUNNEL_ON"), `Expected TUNNEL_ON restored: ${sentTypes.join(",")}`);
+  } finally {
+    await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("bridge retries TUNNEL_ON automatically after an offline boot failure and on retryTunnelIfNeeded()", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-bridge-retry-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123","sync_port":28453}');
+
+  // Mock bridge: first TUNNEL_ON fails (like cloudflared exiting offline), second TUNNEL_ON succeeds
+  const mockScript = path.join(root, "mock-retry.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    let tunnelOnCount = 0;
+    function writeMsg(obj) {
+      const body = Buffer.from(JSON.stringify(obj), "utf8");
+      const hdr = Buffer.alloc(4);
+      hdr.writeUInt32LE(body.length, 0);
+      process.stdout.write(Buffer.concat([hdr, body]));
+    }
+    writeMsg({ type: "READY", version: "1.3.2", tunnelUrl: null, master: true });
+    let buf = Buffer.alloc(0);
+    process.stdin.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 4) {
+        const len = buf.readUInt32LE(0);
+        if (buf.length < 4 + len) break;
+        const msg = JSON.parse(buf.subarray(4, 4 + len).toString("utf8"));
+        buf = buf.subarray(4 + len);
+        if (msg.type === "TUNNEL_ON") {
+          tunnelOnCount += 1;
+          writeMsg({ type: "OK" });
+        } else if (msg.type === "PING") {
+          writeMsg({
+            type: "PONG",
+            tunnelUrl: tunnelOnCount >= 2 ? "https://recovered-room.trycloudflare.com" : null,
+          });
+        } else {
+          writeMsg({ type: "OK" });
+        }
+      }
+    });
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+
+  const mgr = createBridgeManager({
+    sourceDir: src,
+    stageDir: stage,
+    pollIntervalMs: 25,
+    maxPollTicks: 4,
+    tunnelRetryAfterTicks: 99,
+    spawnFn: (_exe, _args, opts) => spawn(process.execPath, [mockScript], opts),
+  });
+
+  try {
+    mgr.syncSettings({ rpcEnabled: true, listenAlong: true, roomPasswordEnabled: false, roomPassword: "" });
+    mgr.start();
+    // Wait for initial offline attempt to time out
+    await waitFor(() => /timed out/i.test(mgr.getStatus().error || ""));
+    assert.equal(mgr.getStatus().tunnelUrl, null);
+    assert.match(mgr.getStatus().error || "", /timed out/i);
+
+    // Simulate network coming back online
+    mgr.retryTunnelIfNeeded();
+    await waitFor(() => mgr.getStatus().tunnelUrl === "https://recovered-room.trycloudflare.com");
+    assert.equal(mgr.getStatus().tunnelUrl, "https://recovered-room.trycloudflare.com");
+    assert.equal(mgr.getStatus().error, null);
   } finally {
     await mgr.stop();
     fs.rmSync(root, { recursive: true, force: true });

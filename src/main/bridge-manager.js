@@ -105,6 +105,7 @@ function createBridgeManager({
   onStatus,
   pollIntervalMs = 1000,
   maxPollTicks = 45,
+  tunnelRetryAfterTicks = 15,
 }) {
   let child = null;
   let stopping = false;
@@ -138,9 +139,10 @@ function createBridgeManager({
   function startTunnelPoll() {
     stopTunnelPoll();
     let ticks = 0;
+    let retriedOnce = false;
     tunnelPollTimer = setInterval(() => {
       ticks += 1;
-      if (!child || !lastSettings || !lastSettings.listenAlong) {
+      if (!child || !lastSettings || !lastSettings.rpcEnabled || !lastSettings.listenAlong) {
         stopTunnelPoll();
         return;
       }
@@ -148,15 +150,32 @@ function createBridgeManager({
         stopTunnelPoll();
         return;
       }
+      // If cloudflared exited early (e.g. DNS/WAN still negotiating on Windows boot), re-trigger TUNNEL_ON once
+      if (!retriedOnce && tunnelRetryAfterTicks > 0 && ticks === tunnelRetryAfterTicks) {
+        retriedOnce = true;
+        send({ type: "TUNNEL_ON" });
+      }
       send({ type: "PING" });
       if (ticks >= maxPollTicks) {
         stopTunnelPoll();
         if (!status.tunnelUrl) {
-          status.error = "Listen Along tunnel timed out — try toggling off and on";
+          status.error = "Listen Along tunnel timed out — will retry automatically on reconnect";
           emitStatus();
         }
       }
     }, pollIntervalMs);
+  }
+
+  function retryTunnelIfNeeded() {
+    if (!status.connected || !lastSettings || !lastSettings.rpcEnabled || !lastSettings.listenAlong) {
+      return false;
+    }
+    if (status.tunnelUrl) return false;
+    status.error = null;
+    emitStatus();
+    send({ type: "TUNNEL_ON" });
+    startTunnelPoll();
+    return true;
   }
 
   function send(msg) {
@@ -364,6 +383,7 @@ function createBridgeManager({
     stop,
     send,
     syncSettings,
+    retryTunnelIfNeeded,
     sendUpdate,
     sendClear,
     getStatus: () => ({ ...status }),

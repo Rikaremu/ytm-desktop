@@ -571,6 +571,7 @@ app.whenReady().then(async () => {
   ytmContents.on("did-finish-load", () => networkRecovery.markLoaded());
   networkRecovery.onReconnect(() => {
     if (updateChecker) updateChecker.checkNow();
+    if (bridgeManager) bridgeManager.retryTunnelIfNeeded();
     if (adblocker && !adblocker.isReady()) {
       adblocker.init(ytmSession, settingsStore.get().adblock);
     }
