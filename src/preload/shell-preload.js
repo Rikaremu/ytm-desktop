@@ -17,6 +17,13 @@ contextBridge.exposeInMainWorld("shellApi", {
   getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET),
   installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
   getSleepTimer: () => ipcRenderer.invoke(IPC.SLEEP_TIMER_GET),
+  getYtmUrlState: () => ipcRenderer.invoke(IPC.YTM_URL_GET),
+  openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
+  onYtmUrlState: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.YTM_URL_STATE, handler);
+    return () => ipcRenderer.removeListener(IPC.YTM_URL_STATE, handler);
+  },
   onSleepTimer: (cb) => {
     const handler = (_ev, status) => cb(status);
     ipcRenderer.on(IPC.SLEEP_TIMER_STATUS, handler);

@@ -39,7 +39,15 @@ contextBridge.exposeInMainWorld("popoverApi", {
   lastfmBeginAuth: (creds) => ipcRenderer.invoke(IPC.LASTFM_AUTH_BEGIN, creds),
   lastfmCompleteAuth: () => ipcRenderer.invoke(IPC.LASTFM_AUTH_COMPLETE),
   lastfmDisconnect: () => ipcRenderer.invoke(IPC.LASTFM_DISCONNECT),
+  getAbLoop: () => ipcRenderer.invoke(IPC.AB_LOOP_GET),
+  sendAbLoopCmd: (cmd) => ipcRenderer.send(IPC.AB_LOOP_CMD, cmd),
+  openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
+  onAbLoop: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.AB_LOOP_STATE, handler);
+    return () => ipcRenderer.removeListener(IPC.AB_LOOP_STATE, handler);
+  },
   onSleepTimer: (cb) => {
     const handler = (_ev, status) => cb(status);
     ipcRenderer.on(IPC.SLEEP_TIMER_STATUS, handler);

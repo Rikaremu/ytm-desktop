@@ -101,6 +101,12 @@ const lblFade = document.getElementById("lbl-fade");
 const sleepStatusLbl = document.getElementById("sleep-status-lbl");
 const btnSleepCancel = document.getElementById("btn-sleep-cancel");
 const sleepPresetBtns = document.querySelectorAll(".sleep-btn[data-sleep]");
+const abStatusLbl = document.getElementById("ab-status-lbl");
+const btnAbA = document.getElementById("btn-ab-a");
+const btnAbB = document.getElementById("btn-ab-b");
+const btnAbClear = document.getElementById("btn-ab-clear");
+const inpYtQuery = document.getElementById("inp-yt-query");
+const btnYtGo = document.getElementById("btn-yt-go");
 const chkNotif = document.getElementById("chk-notif");
 const chkHotkeys = document.getElementById("chk-hotkeys");
 const chkTray = document.getElementById("chk-tray");
@@ -482,6 +488,39 @@ btnSleepCancel.addEventListener("click", async () => {
   renderSleepTimer(st);
 });
 
+function renderAbLoop(st) {
+  const hasAny = Boolean(st && (st.a !== null || st.b !== null));
+  btnAbClear.classList.toggle("hidden", !hasAny);
+  if (!hasAny) {
+    abStatusLbl.className = "status-badge";
+    abStatusLbl.textContent = "Off";
+  } else if (st.active) {
+    abStatusLbl.className = "status-badge ok";
+    abStatusLbl.textContent = `${fmtSleepRemaining(st.a)} – ${fmtSleepRemaining(st.b)}`;
+  } else {
+    abStatusLbl.className = "status-badge warn";
+    abStatusLbl.textContent = `A: ${fmtSleepRemaining(st.a)}`;
+  }
+}
+
+btnAbA.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setA" }));
+btnAbB.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setB" }));
+btnAbClear.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "clear" }));
+
+async function submitYtQuery() {
+  const q = inpYtQuery.value.trim();
+  if (!q) return;
+  const res = await window.popoverApi.openYoutubeQuery(q);
+  if (res && res.ok) inpYtQuery.value = "";
+}
+btnYtGo.addEventListener("click", submitYtQuery);
+inpYtQuery.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    submitYtQuery();
+  }
+});
+
 function showLfmMessage(text) {
   if (!text) {
     lfmMsg.classList.add("hidden");
@@ -615,6 +654,7 @@ window.popoverApi.onEmeStatus((s) => {
 });
 window.popoverApi.onUpdateStatus((u) => renderUpdateState(u, false));
 window.popoverApi.onSleepTimer(renderSleepTimer);
+window.popoverApi.onAbLoop(renderAbLoop);
 window.popoverApi.onCloudflaredProgress((p) => {
   if (!p) return;
   if (p.error) {
@@ -647,13 +687,15 @@ Promise.all([
   window.popoverApi.getEmeStatus(),
   window.popoverApi.getUpdateStatus(),
   window.popoverApi.getSleepTimer(),
+  window.popoverApi.getAbLoop(),
 ])
-  .then(([s, status, eme, update, sleep]) => {
+  .then(([s, status, eme, update, sleep, abLoop]) => {
     settings = s;
     bridgeStatus = status || bridgeStatus;
     emeBanner.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdateState(update, false);
     renderSleepTimer(sleep);
+    renderAbLoop(abLoop);
     renderSettings();
   })
   .catch(() => {});

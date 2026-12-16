@@ -21,6 +21,7 @@ const { createLastFmClient } = require("./lastfm");
 const { createUpdateChecker } = require("./updater");
 const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
 const { isAllowedReleaseUrl } = require("../shared/updater-core");
+const { extractYoutubeVideoId, buildYoutubeNavTarget } = require("../shared/youtube-url-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
 const pkg = require("../../package.json");
@@ -63,6 +64,8 @@ let updateChecker = null;
 let networkRecovery = null;
 let lastPlaybackState = null;
 let emeState = { active: false };
+let abLoopState = { a: null, b: null, active: false };
+let ytmUrlState = { onYoutube: false, videoId: null };
 let cloudflaredDownloading = false;
 let listenAlongCancelRequested = false;
 
@@ -371,6 +374,45 @@ function registerIpcHandlers(ytmSession) {
     return { ok: true, settings: next };
   });
 
+  ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {
+    if (!isTrustedUiSender(ev)) return null;
+    return { ...abLoopState };
+  });
+
+  ipcMain.on(IPC.AB_LOOP_CMD, (ev, cmd) => {
+    if (!isTrustedUiSender(ev)) return;
+    windowManager.sendToYtm(IPC.AB_LOOP_CMD, cmd);
+  });
+
+  ipcMain.on(IPC.AB_LOOP_STATE, (ev, nextLoop) => {
+    if (!isYtmSender(ev) || !nextLoop || typeof nextLoop !== "object") return;
+    abLoopState = {
+      a: typeof nextLoop.a === "number" ? nextLoop.a : null,
+      b: typeof nextLoop.b === "number" ? nextLoop.b : null,
+      active: Boolean(nextLoop.active),
+    };
+    windowManager.broadcastToUi(IPC.AB_LOOP_STATE, abLoopState);
+  });
+
+  ipcMain.handle(IPC.OPEN_YT_QUERY, (ev, rawInput) => {
+    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (rawInput === "__home__") {
+      windowManager.closePopover();
+      windowManager.loadYtm(YTM_URL);
+      return { ok: true, url: YTM_URL };
+    }
+    const target = buildYoutubeNavTarget(rawInput);
+    if (!target) return { ok: false };
+    windowManager.closePopover();
+    windowManager.loadYtm(target.url);
+    return { ok: true, ...target };
+  });
+
+  ipcMain.handle(IPC.YTM_URL_GET, (ev) => {
+    if (!isTrustedUiSender(ev)) return null;
+    return { ...ytmUrlState };
+  });
+
   ipcMain.on(IPC.STATE_UPDATE, (ev, msg) => {
     if (!isYtmSender(ev) || !msg || typeof msg !== "object") return;
     if (msg.type === "UPDATE" && msg.data) {
@@ -504,6 +546,24 @@ app.whenReady().then(async () => {
     reload: (failedUrl) => windowManager.reloadYtm(failedUrl),
   });
   const ytmContents = ytmView.webContents;
+  function updateYtmUrlState(rawUrl) {
+    let onYoutube = false;
+    let videoId = null;
+    try {
+      const u = new URL(rawUrl || "");
+      const host = u.hostname.toLowerCase();
+      if (host === "www.youtube.com" || host === "m.youtube.com" || host === "youtube.com") {
+        onYoutube = true;
+        videoId = extractYoutubeVideoId(rawUrl);
+      }
+    } catch (_) {}
+    if (ytmUrlState.onYoutube !== onYoutube || ytmUrlState.videoId !== videoId) {
+      ytmUrlState = { onYoutube, videoId };
+      windowManager.broadcastToUi(IPC.YTM_URL_STATE, ytmUrlState);
+    }
+  }
+  ytmContents.on("did-navigate", (_ev, url) => updateYtmUrlState(url));
+  ytmContents.on("did-navigate-in-page", (_ev, url) => updateYtmUrlState(url));
   ytmContents.on("did-start-loading", () => networkRecovery.markLoadStart());
   ytmContents.on("did-fail-load", (_ev, errorCode, _desc, validatedUrl, isMainFrame) => {
     if (isMainFrame && isNetworkErrorCode(errorCode)) networkRecovery.markFailed(validatedUrl);

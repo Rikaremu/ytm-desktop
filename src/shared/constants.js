@@ -40,6 +40,12 @@ const IPC = Object.freeze({
   LASTFM_AUTH_BEGIN: "ytm:lastfm-auth-begin",
   LASTFM_AUTH_COMPLETE: "ytm:lastfm-auth-complete",
   LASTFM_DISCONNECT: "ytm:lastfm-disconnect",
+  AB_LOOP_CMD: "ytm:ab-loop-cmd",
+  AB_LOOP_STATE: "ytm:ab-loop-state",
+  AB_LOOP_GET: "ytm:ab-loop-get",
+  OPEN_YT_QUERY: "ytm:open-yt-query",
+  YTM_URL_STATE: "ytm:url-state",
+  YTM_URL_GET: "ytm:url-get",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({

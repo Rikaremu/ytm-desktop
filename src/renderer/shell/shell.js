@@ -24,6 +24,7 @@ function fmtTime(sec) {
 const titlebar = document.getElementById("titlebar");
 const miniPlayer = document.getElementById("mini-player");
 const tbNowPlaying = document.getElementById("tb-now-playing");
+const btnYtSwitch = document.getElementById("btn-yt-switch");
 const btnSleepPill = document.getElementById("btn-sleep-pill");
 const btnRpcPill = document.getElementById("btn-rpc-pill");
 const rpcDot = document.getElementById("rpc-dot");
@@ -141,6 +142,14 @@ function updateProgressBar() {
 document.getElementById("btn-back").addEventListener("click", () => window.shellApi.nav("back"));
 document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
+let ytmUrlState = { onYoutube: false, videoId: null };
+btnYtSwitch.addEventListener("click", () => {
+  if (ytmUrlState.videoId) {
+    window.shellApi.openYoutubeQuery(ytmUrlState.videoId);
+  } else {
+    window.shellApi.openYoutubeQuery("__home__");
+  }
+});
 btnSleepPill.addEventListener("click", () => window.shellApi.togglePopover());
 btnRpcPill.addEventListener("click", () => window.shellApi.togglePopover());
 let latestUpdate = null;
@@ -235,12 +244,27 @@ function renderSleepPill(st) {
   }
 }
 
+function renderYtSwitch(st) {
+  ytmUrlState = st || { onYoutube: false, videoId: null };
+  const show = Boolean(ytmUrlState.onYoutube);
+  btnYtSwitch.classList.toggle("hidden", !show);
+  if (!show) return;
+  if (ytmUrlState.videoId) {
+    btnYtSwitch.textContent = "Open in YTM";
+    btnYtSwitch.title = "Play this YouTube video inside YouTube Music";
+  } else {
+    btnYtSwitch.textContent = "Back to YTM";
+    btnYtSwitch.title = "Return to YouTube Music home";
+  }
+}
+
 window.shellApi.onEmeStatus((s) => {
   btnEmePill.classList.toggle("hidden", !Boolean(s && s.active));
 });
 
 window.shellApi.onUpdateStatus(renderUpdatePill);
 window.shellApi.onSleepTimer(renderSleepPill);
+window.shellApi.onYtmUrlState(renderYtSwitch);
 
 Promise.all([
   window.shellApi.getSettings(),
@@ -248,13 +272,15 @@ Promise.all([
   window.shellApi.getEmeStatus(),
   window.shellApi.getUpdateStatus(),
   window.shellApi.getSleepTimer(),
+  window.shellApi.getYtmUrlState(),
 ])
-  .then(([s, status, eme, update, sleep]) => {
+  .then(([s, status, eme, update, sleep, urlSt]) => {
     if (s) settings = s;
     if (status) bridgeStatus = status;
     btnEmePill.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdatePill(update);
     renderSleepPill(sleep);
+    renderYtSwitch(urlSt);
     renderRpcBadge();
   })
   .catch(() => {});

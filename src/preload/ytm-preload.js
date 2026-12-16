@@ -7,6 +7,7 @@ const { findSkipSegment } = require("../shared/ad-pruner-core");
 const { shouldSendStateUpdate, cleanArtistName } = require("../shared/tracker-core");
 const { isContinueWatchingPrompt } = require("../shared/nonstop-core");
 const { computeFadeMultiplier } = require("../shared/fade-core");
+const { normalizeAbLoop, shouldLoopBack } = require("../shared/ab-loop-core");
 const { formatCompactCount } = require("../shared/ryd-core");
 const { buildMainWorldScript } = require("./ytm-main-world");
 
@@ -634,6 +635,35 @@ let userBaseVolume = null;
 let lastAppliedFadeVol = null;
 let fadeInterval = null;
 
+// A-B Section Loop (auto-clears when track changes)
+let abLoop = { a: null, b: null, active: false };
+let abLoopTrackKey = "";
+
+function emitAbLoop() {
+  ipcRenderer.send(IPC.AB_LOOP_STATE, { ...abLoop });
+}
+
+function resetAbLoop() {
+  if (abLoop.a !== null || abLoop.b !== null || abLoop.active) {
+    abLoop = { a: null, b: null, active: false };
+    abLoopTrackKey = "";
+    emitAbLoop();
+  }
+}
+
+function tickAbLoop() {
+  const v = getPrimaryVideo();
+  if (!v || !v.currentSrc) return;
+  const curKey = lastKnownVideoId || lastKnownTrackKey;
+  if (abLoop.a !== null && curKey && abLoopTrackKey && curKey !== abLoopTrackKey) {
+    resetAbLoop();
+    return;
+  }
+  if (shouldLoopBack(abLoop, v.currentTime, v.paused)) {
+    v.currentTime = abLoop.a;
+  }
+}
+
 function restoreFadeVolume() {
   const v = getPrimaryVideo();
   if (v && userBaseVolume !== null && lastAppliedFadeVol !== null) {
@@ -745,6 +775,33 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
   }
 });
 
+ipcRenderer.on(IPC.AB_LOOP_CMD, (_ev, cmd) => {
+  if (!cmd || typeof cmd.action !== "string") return;
+  if (cmd.action === "clear") {
+    resetAbLoop();
+    return;
+  }
+  const v = getPrimaryVideo();
+  if (!v || !Number.isFinite(v.currentTime)) return;
+  const curKey = lastKnownVideoId || lastKnownTrackKey;
+  if (curKey && curKey !== abLoopTrackKey) {
+    abLoop = { a: null, b: null, active: false };
+    abLoopTrackKey = curKey;
+  } else if (!abLoopTrackKey && curKey) {
+    abLoopTrackKey = curKey;
+  }
+  if (cmd.action === "setA") {
+    abLoop = normalizeAbLoop({ a: v.currentTime, b: abLoop.b });
+    emitAbLoop();
+  } else if (cmd.action === "setB") {
+    abLoop = normalizeAbLoop({ a: abLoop.a, b: v.currentTime });
+    if (abLoop.active && v.currentTime >= abLoop.b) {
+      v.currentTime = abLoop.a;
+    }
+    emitAbLoop();
+  }
+});
+
 function startObservers() {
   pushConfigToMainWorld();
 
@@ -765,7 +822,10 @@ function startObservers() {
     dismissContinueWatchingIfPresent();
     sendUpdate(false);
   }, 1500);
-  fadeInterval = setInterval(tickSmoothFade, 100);
+  fadeInterval = setInterval(() => {
+    tickSmoothFade();
+    tickAbLoop();
+  }, 100);
   setTimeout(() => sendUpdate(true), 2000);
 }
 
