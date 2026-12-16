@@ -323,14 +323,32 @@ test("installAndQuit quits first and only launches the installer silently once t
   }
 });
 
-test("createUpdateChecker flags network failures but not a plain 404", async () => {
+test("createUpdateChecker flags network failures, schedules a retry, and recovers when internet returns", async () => {
+  let calls = 0;
   const offline = createUpdateChecker({
     currentVersion: "1.0.2",
+    retryDelayMs: 30,
     fetchFn: async () => {
-      throw new Error("ENOTFOUND");
+      calls += 1;
+      if (calls === 1) throw new Error("ENOTFOUND");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: "v1.1.0",
+          name: "v1.1.0",
+          html_url: "https://github.com/Rikaremu/ytm-desktop/releases/tag/v1.1.0",
+          assets: [],
+        }),
+      };
     },
   });
   assert.equal((await offline.checkNow()).networkError, true);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(calls >= 2, true, "expected updater to retry automatically after a network error");
+  assert.equal(offline.getStatus().available, true);
+  assert.equal(offline.getStatus().latestVersion, "1.1.0");
+  offline.stop();
 
   const notFound = createUpdateChecker({
     currentVersion: "1.0.2",

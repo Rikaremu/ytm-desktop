@@ -226,6 +226,12 @@ function createUpdateChecker({
     state.checked = true;
     state.checking = false;
 
+    if (state.networkError) {
+      scheduleRetry();
+    } else {
+      clearRetry();
+    }
+
     const canAutoDownload = Boolean(
       downloadDir && release && state.available && release.downloadUrl && release.sha256
     );
