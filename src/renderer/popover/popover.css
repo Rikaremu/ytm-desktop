@@ -407,6 +407,57 @@ html, body {
   padding: 10px;
 }
 
+.sleep-box, .lfm-box {
+  background: #171717;
+  border: 1px solid #262626;
+  border-radius: 9px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sleep-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sleep-btn {
+  border: 1px solid #2e2e2e;
+  border-radius: 6px;
+  background: #1f1f1f;
+  color: #ccc;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.sleep-btn:hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.sleep-btn.sleep-cancel {
+  border-color: #552323;
+  background: #2b1515;
+  color: #ff7777;
+}
+
+.lfm-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lfm-msg {
+  font-size: 11px;
+  color: #f0b243;
+  line-height: 1.35;
+}
+
 /* Equalizer */
 .eme-banner {
   background: #2c1414;

@@ -22,7 +22,7 @@
     </div>
 
     <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="rpc">RPC</button>
+      <button class="tab active" data-tab="rpc">Social</button>
       <button class="tab" data-tab="playback">Playback</button>
       <button class="tab" data-tab="eq">Equalizer</button>
       <button class="tab" data-tab="appearance">Themes</button>
@@ -95,6 +95,39 @@
           <input id="inp-pw" class="text-input" type="password" maxlength="64" placeholder="Enter room password">
           <button id="btn-save-pw" class="btn btn-ghost">Save</button>
         </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Last.fm Scrobbling</div>
+            <div class="row-desc" id="lfm-desc">Not connected — scrobble plays to your profile</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-lfm">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="lfm-setup" class="lfm-box">
+          <div class="lfm-fields">
+            <input id="inp-lfm-key" class="text-input" type="text" maxlength="128" placeholder="Last.fm API Key">
+            <input id="inp-lfm-secret" class="text-input" type="password" maxlength="128" placeholder="Last.fm Shared Secret">
+          </div>
+          <div class="btn-row">
+            <button id="btn-lfm-connect" class="btn btn-red">Connect</button>
+            <button id="btn-lfm-complete" class="btn btn-ghost hidden">Complete Auth</button>
+            <button id="btn-lfm-api-help" class="btn btn-ghost" title="Create a free personal Last.fm API key">Get API Key</button>
+          </div>
+          <div id="lfm-msg" class="lfm-msg hidden"></div>
+        </div>
+
+        <div id="lfm-connected" class="lfm-box hidden">
+          <div class="status-line">
+            <span class="status-label" id="lfm-user-lbl">Connected</span>
+            <button id="btn-lfm-disconnect" class="btn btn-ghost">Disconnect</button>
+          </div>
+        </div>
       </section>
 
       <!-- Playback, Adblock, SponsorBlock & System -->
@@ -145,7 +178,63 @@
           </label>
         </div>
 
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Smooth Fade Transitions</div>
+            <div class="row-desc">Fade volume gently between tracks (DRM-safe)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-fade">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="fade-row" class="preamp-row hidden">
+          <span class="small-label">Fade</span>
+          <input id="rng-fade" type="range" min="1" max="6" step="0.5" value="3">
+          <span id="lbl-fade" class="db-val">3s</span>
+        </div>
+
         <div class="divider"></div>
+
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Sleep Timer</span>
+            <span id="sleep-status-lbl" class="status-badge">Off</span>
+          </div>
+          <div class="sleep-presets">
+            <button class="sleep-btn" data-sleep="15">15m</button>
+            <button class="sleep-btn" data-sleep="30">30m</button>
+            <button class="sleep-btn" data-sleep="45">45m</button>
+            <button class="sleep-btn" data-sleep="60">60m</button>
+            <button class="sleep-btn" data-sleep="track_end">Track End</button>
+            <button id="btn-sleep-cancel" class="sleep-btn sleep-cancel hidden">Cancel</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Track Notifications</div>
+            <div class="row-desc">Silent Windows toast on track change while unfocused</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-notif">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Global Hotkeys</div>
+            <div class="row-desc">Ctrl+Alt+Space (Play/Pause), Left/Right (Prev/Next)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-hotkeys">
+            <span class="slider"></span>
+          </label>
+        </div>
 
         <div class="row">
           <div class="row-text">

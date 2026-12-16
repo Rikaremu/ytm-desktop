@@ -33,6 +33,7 @@ function createSettingsStore(filePath) {
       ...state,
       ...safePatch,
       eq: safePatch.eq ? { ...state.eq, ...safePatch.eq } : state.eq,
+      lastfm: safePatch.lastfm ? { ...state.lastfm, ...safePatch.lastfm } : state.lastfm,
     };
     state = normalizeSettings(merged);
     writeAtomicJson(filePath, state);

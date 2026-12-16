@@ -24,11 +24,13 @@ function fmtTime(sec) {
 const titlebar = document.getElementById("titlebar");
 const miniPlayer = document.getElementById("mini-player");
 const tbNowPlaying = document.getElementById("tb-now-playing");
+const btnSleepPill = document.getElementById("btn-sleep-pill");
 const btnRpcPill = document.getElementById("btn-rpc-pill");
 const rpcDot = document.getElementById("rpc-dot");
 const rpcLabel = document.getElementById("rpc-label");
 const btnUpdatePill = document.getElementById("btn-update-pill");
 const btnEmePill = document.getElementById("btn-eme-pill");
+const btnLyrics = document.getElementById("btn-lyrics");
 const btnSettings = document.getElementById("btn-settings");
 const btnMax = document.getElementById("btn-max");
 const iconMax = document.getElementById("icon-max");
@@ -139,6 +141,7 @@ function updateProgressBar() {
 document.getElementById("btn-back").addEventListener("click", () => window.shellApi.nav("back"));
 document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
+btnSleepPill.addEventListener("click", () => window.shellApi.togglePopover());
 btnRpcPill.addEventListener("click", () => window.shellApi.togglePopover());
 let latestUpdate = null;
 btnUpdatePill.addEventListener("click", () => {
@@ -146,6 +149,7 @@ btnUpdatePill.addEventListener("click", () => {
   window.shellApi.installUpdate();
 });
 btnEmePill.addEventListener("click", () => window.shellApi.disableEqAndReload());
+btnLyrics.addEventListener("click", () => window.shellApi.toggleLyrics());
 btnSettings.addEventListener("click", () => window.shellApi.togglePopover());
 document.getElementById("btn-mini").addEventListener("click", () => window.shellApi.toggleMini());
 document.getElementById("btn-min").addEventListener("click", () => window.shellApi.windowAction("minimize"));
@@ -171,7 +175,7 @@ window.shellApi.onState((state) => {
   renderPlayback();
 });
 
-window.shellApi.onModeChange(({ miniMode, popoverOpen, maximized }) => {
+window.shellApi.onModeChange(({ miniMode, popoverOpen, lyricsOpen, maximized }) => {
   if (miniMode) {
     titlebar.classList.add("hidden");
     miniPlayer.classList.remove("hidden");
@@ -180,6 +184,7 @@ window.shellApi.onModeChange(({ miniMode, popoverOpen, maximized }) => {
     titlebar.classList.remove("hidden");
   }
   btnSettings.classList.toggle("active", Boolean(popoverOpen));
+  btnLyrics.classList.toggle("active", Boolean(lyricsOpen));
   if (typeof maximized === "boolean") {
     iconMax.classList.toggle("hidden", maximized);
     iconRestore.classList.toggle("hidden", !maximized);
@@ -217,23 +222,39 @@ function renderUpdatePill(u) {
   }
 }
 
+function renderSleepPill(st) {
+  const show = Boolean(st && st.active);
+  btnSleepPill.classList.toggle("hidden", !show);
+  if (!show) return;
+  if (st.mode === "track_end") {
+    btnSleepPill.textContent = "End of track";
+    btnSleepPill.title = "Sleep timer: will pause when the current track ends";
+  } else {
+    btnSleepPill.textContent = fmtTime(st.remainingSec || 0);
+    btnSleepPill.title = `Sleep timer: pausing in ${fmtTime(st.remainingSec || 0)}`;
+  }
+}
+
 window.shellApi.onEmeStatus((s) => {
   btnEmePill.classList.toggle("hidden", !Boolean(s && s.active));
 });
 
 window.shellApi.onUpdateStatus(renderUpdatePill);
+window.shellApi.onSleepTimer(renderSleepPill);
 
 Promise.all([
   window.shellApi.getSettings(),
   window.shellApi.getBridgeStatus(),
   window.shellApi.getEmeStatus(),
   window.shellApi.getUpdateStatus(),
+  window.shellApi.getSleepTimer(),
 ])
-  .then(([s, status, eme, update]) => {
+  .then(([s, status, eme, update, sleep]) => {
     if (s) settings = s;
     if (status) bridgeStatus = status;
     btnEmePill.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdatePill(update);
+    renderSleepPill(sleep);
     renderRpcBadge();
   })
   .catch(() => {});

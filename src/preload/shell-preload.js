@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("shellApi", {
   nav: (dir) => ipcRenderer.send(IPC.NAV_ACTION, dir),
   toggleMini: () => ipcRenderer.send(IPC.MINI_TOGGLE),
   togglePopover: () => ipcRenderer.send(IPC.POPOVER_TOGGLE),
+  toggleLyrics: () => ipcRenderer.send(IPC.LYRICS_TOGGLE),
   playerCommand: (cmd) => ipcRenderer.send(IPC.PLAYER_COMMAND, cmd),
   getBridgeStatus: () => ipcRenderer.invoke(IPC.BRIDGE_STATUS_GET),
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
@@ -15,6 +16,12 @@ contextBridge.exposeInMainWorld("shellApi", {
   disableEqAndReload: () => ipcRenderer.invoke(IPC.EQ_DISABLE_RELOAD),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET),
   installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
+  getSleepTimer: () => ipcRenderer.invoke(IPC.SLEEP_TIMER_GET),
+  onSleepTimer: (cb) => {
+    const handler = (_ev, status) => cb(status);
+    ipcRenderer.on(IPC.SLEEP_TIMER_STATUS, handler);
+    return () => ipcRenderer.removeListener(IPC.SLEEP_TIMER_STATUS, handler);
+  },
   onUpdateStatus: (cb) => {
     const handler = (_ev, status) => cb(status);
     ipcRenderer.on(IPC.UPDATE_STATUS, handler);

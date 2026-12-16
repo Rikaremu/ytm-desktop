@@ -25,7 +25,9 @@ function createWindowManager({
   let mainWindow = null;
   let ytmView = null;
   let popoverView = null;
+  let lyricsView = null;
   let popoverOpen = false;
+  let lyricsOpen = false;
   let miniMode = false;
   let savedNormalBounds = null;
   let savedMaximized = false;
@@ -34,22 +36,34 @@ function createWindowManager({
   let customCssKey = null;
   let adCssKey = null;
 
+  function emitModeChanged() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send(IPC.MODE_CHANGED, {
+      miniMode,
+      popoverOpen,
+      lyricsOpen,
+      maximized: mainWindow.isMaximized(),
+    });
+  }
+
   function layoutViews() {
     if (!mainWindow || mainWindow.isDestroyed() || !ytmView) return;
     const [width, height] = mainWindow.getContentSize();
+    const contentH = Math.max(0, height - TITLEBAR_HEIGHT);
     if (miniMode) {
       ytmView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+      if (lyricsView) lyricsView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    } else if (lyricsOpen && lyricsView) {
+      const lyricsW = Math.min(350, Math.max(260, Math.floor(width * 0.32)));
+      const ytmW = Math.max(0, width - lyricsW);
+      ytmView.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width: ytmW, height: contentH });
+      lyricsView.setBounds({ x: ytmW, y: TITLEBAR_HEIGHT, width: lyricsW, height: contentH });
     } else {
-      ytmView.setBounds({
-        x: 0,
-        y: TITLEBAR_HEIGHT,
-        width: Math.max(0, width),
-        height: Math.max(0, height - TITLEBAR_HEIGHT),
-      });
+      ytmView.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width: Math.max(0, width), height: contentH });
     }
     if (popoverOpen && popoverView && !miniMode) {
       const popW = Math.min(368, Math.max(280, width - 16));
-      const popH = Math.min(540, Math.max(260, height - TITLEBAR_HEIGHT - 16));
+      const popH = Math.min(540, Math.max(260, contentH - 16));
       popoverView.setBounds({
         x: Math.max(8, width - popW - 8),
         y: TITLEBAR_HEIGHT + 6,
@@ -65,11 +79,7 @@ function createWindowManager({
     try {
       mainWindow.contentView.removeChildView(popoverView);
     } catch (_) {}
-    mainWindow.webContents.send(IPC.MODE_CHANGED, {
-      miniMode,
-      popoverOpen,
-      maximized: mainWindow.isMaximized(),
-    });
+    emitModeChanged();
   }
 
   function togglePopover() {
@@ -82,17 +92,34 @@ function createWindowManager({
     mainWindow.contentView.addChildView(popoverView);
     layoutViews();
     popoverView.webContents.focus();
-    mainWindow.webContents.send(IPC.MODE_CHANGED, {
-      miniMode,
-      popoverOpen,
-      maximized: mainWindow.isMaximized(),
-    });
+    emitModeChanged();
+  }
+
+  function toggleLyrics() {
+    if (!mainWindow || mainWindow.isDestroyed() || !lyricsView || miniMode) return false;
+    closePopover();
+    lyricsOpen = !lyricsOpen;
+    if (lyricsOpen) {
+      mainWindow.contentView.addChildView(lyricsView);
+    } else {
+      try {
+        mainWindow.contentView.removeChildView(lyricsView);
+      } catch (_) {}
+    }
+    layoutViews();
+    emitModeChanged();
+    return lyricsOpen;
   }
 
   function toggleMiniMode() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     closePopover();
     if (!miniMode) {
+      if (lyricsOpen && lyricsView) {
+        try {
+          mainWindow.contentView.removeChildView(lyricsView);
+        } catch (_) {}
+      }
       savedMaximized = mainWindow.isMaximized();
       savedNormalBounds = mainWindow.getNormalBounds();
       if (savedMaximized) mainWindow.unmaximize();
@@ -119,13 +146,12 @@ function createWindowManager({
       if (savedMaximized) {
         mainWindow.maximize();
       }
+      if (lyricsOpen && lyricsView) {
+        mainWindow.contentView.addChildView(lyricsView);
+      }
     }
     layoutViews();
-    mainWindow.webContents.send(IPC.MODE_CHANGED, {
-      miniMode,
-      popoverOpen,
-      maximized: mainWindow.isMaximized(),
-    });
+    emitModeChanged();
     if (typeof onMiniChange === "function") onMiniChange(miniMode);
   }
 
@@ -211,25 +237,32 @@ function createWindowManager({
       if (!String(url || "").startsWith("file:")) ev.preventDefault();
     });
 
+    lyricsView = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, "../preload/lyrics-preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    lyricsView.setBackgroundColor("#0a0a0a");
+    lyricsView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    lyricsView.webContents.on("will-navigate", (ev, url) => {
+      if (!String(url || "").startsWith("file:")) ev.preventDefault();
+    });
+
     mainWindow.loadFile(path.join(__dirname, "../renderer/shell/index.html"));
     popoverView.webContents.loadFile(path.join(__dirname, "../renderer/popover/index.html"));
+    lyricsView.webContents.loadFile(path.join(__dirname, "../renderer/lyrics/index.html"));
 
     mainWindow.on("resize", layoutViews);
     mainWindow.on("maximize", () => {
       layoutViews();
-      mainWindow.webContents.send(IPC.MODE_CHANGED, {
-        miniMode,
-        popoverOpen,
-        maximized: true,
-      });
+      emitModeChanged();
     });
     mainWindow.on("unmaximize", () => {
       layoutViews();
-      mainWindow.webContents.send(IPC.MODE_CHANGED, {
-        miniMode,
-        popoverOpen,
-        maximized: false,
-      });
+      emitModeChanged();
     });
 
     mainWindow.on("close", (ev) => {
@@ -261,6 +294,9 @@ function createWindowManager({
     ytmView.webContents.on("focus", () => {
       if (popoverOpen) closePopover();
     });
+    lyricsView.webContents.on("focus", () => {
+      if (popoverOpen) closePopover();
+    });
     popoverView.webContents.on("before-input-event", (_ev, input) => {
       if (input.type === "keyDown" && input.key === "Escape") {
         closePopover();
@@ -273,7 +309,7 @@ function createWindowManager({
       ytmView.webContents.send(IPC.YTM_SETTINGS_CHANGED, pickYtmSettings(s));
     });
 
-    return { mainWindow, ytmView, popoverView };
+    return { mainWindow, ytmView, popoverView, lyricsView };
   }
 
   function loadYtm(url = YTM_URL) {
@@ -341,16 +377,24 @@ function createWindowManager({
     showAndFocus,
     toggleMiniMode,
     togglePopover,
+    toggleLyrics,
     closePopover,
     handleWindowAction,
     handleNavAction,
     applyStyles,
     broadcastToUi,
     sendToYtm,
+    sendToLyrics: (channel, payload) => {
+      if (lyricsView && !lyricsView.webContents.isDestroyed()) {
+        lyricsView.webContents.send(channel, payload);
+      }
+    },
     isMiniMode: () => miniMode,
+    isLyricsOpen: () => lyricsOpen,
     getMainWindow: () => mainWindow,
     getYtmView: () => ytmView,
     getPopoverView: () => popoverView,
+    getLyricsView: () => lyricsView,
   };
 }
 

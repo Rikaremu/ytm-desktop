@@ -32,11 +32,20 @@ const IPC = Object.freeze({
   UPDATE_GET: "ytm:update-get",
   UPDATE_CHECK: "ytm:update-check",
   UPDATE_INSTALL: "ytm:update-install",
+  LYRICS_TOGGLE: "ytm:lyrics-toggle",
+  LYRICS_GET: "ytm:lyrics-get",
+  SLEEP_TIMER_SET: "ytm:sleep-timer-set",
+  SLEEP_TIMER_GET: "ytm:sleep-timer-get",
+  SLEEP_TIMER_STATUS: "ytm:sleep-timer-status",
+  LASTFM_AUTH_BEGIN: "ytm:lastfm-auth-begin",
+  LASTFM_AUTH_COMPLETE: "ytm:lastfm-auth-complete",
+  LASTFM_DISCONNECT: "ytm:lastfm-disconnect",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({
   github: "https://github.com/Rikaremu/ytm-desktop",
   coffee: "https://buymeacoffee.com/rikarem",
+  lastfmApi: "https://www.last.fm/api/account/create",
 });
 
 const EQ_BANDS = Object.freeze([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);

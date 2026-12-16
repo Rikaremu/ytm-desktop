@@ -34,7 +34,17 @@ contextBridge.exposeInMainWorld("popoverApi", {
   getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET),
   checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
   installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
+  getSleepTimer: () => ipcRenderer.invoke(IPC.SLEEP_TIMER_GET),
+  setSleepTimer: (req) => ipcRenderer.invoke(IPC.SLEEP_TIMER_SET, req),
+  lastfmBeginAuth: (creds) => ipcRenderer.invoke(IPC.LASTFM_AUTH_BEGIN, creds),
+  lastfmCompleteAuth: () => ipcRenderer.invoke(IPC.LASTFM_AUTH_COMPLETE),
+  lastfmDisconnect: () => ipcRenderer.invoke(IPC.LASTFM_DISCONNECT),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
+  onSleepTimer: (cb) => {
+    const handler = (_ev, status) => cb(status);
+    ipcRenderer.on(IPC.SLEEP_TIMER_STATUS, handler);
+    return () => ipcRenderer.removeListener(IPC.SLEEP_TIMER_STATUS, handler);
+  },
   onUpdateStatus: (cb) => {
     const handler = (_ev, status) => cb(status);
     ipcRenderer.on(IPC.UPDATE_STATUS, handler);

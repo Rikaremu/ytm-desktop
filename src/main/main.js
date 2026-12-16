@@ -15,6 +15,9 @@ const { hasCloudflared, ensureCloudflared } = require("./cloudflared");
 const { createAdblocker } = require("./adblocker");
 const { createSponsorBlockClient } = require("./sponsorblock");
 const { createRydClient } = require("./ryd");
+const { createLyricsClient } = require("./lyrics");
+const { createSleepTimer } = require("./sleep-timer");
+const { createLastFmClient } = require("./lastfm");
 const { createUpdateChecker } = require("./updater");
 const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
 const { isAllowedReleaseUrl } = require("../shared/updater-core");
@@ -53,6 +56,9 @@ let settingsStore = null;
 let adblocker = null;
 let sponsorBlock = null;
 let rydClient = null;
+let lyricsClient = null;
+let sleepTimer = null;
+let lastFmClient = null;
 let updateChecker = null;
 let networkRecovery = null;
 let lastPlaybackState = null;
@@ -165,6 +171,9 @@ async function handleSettingsUpdate(patch) {
   if (next.startWithWindows !== prev.startWithWindows) {
     osIntegration.applyLoginItem(next.startWithWindows);
   }
+  if (next.globalShortcuts !== prev.globalShortcuts) {
+    osIntegration.applyGlobalShortcuts(next.globalShortcuts);
+  }
 
   if (didBridgeSettingsChange(prev, next)) {
     bridgeManager.syncSettings(next);
@@ -183,6 +192,12 @@ function isTrustedUiSender(ev) {
     (mainWin && !mainWin.isDestroyed() && ev.sender === mainWin.webContents) ||
     (popView && !popView.webContents.isDestroyed() && ev.sender === popView.webContents)
   );
+}
+
+function isLyricsSender(ev) {
+  if (!ev || !ev.sender || !windowManager) return false;
+  const lv = windowManager.getLyricsView();
+  return Boolean(lv && !lv.webContents.isDestroyed() && ev.sender === lv.webContents);
 }
 
 function isYtmSender(ev) {
@@ -293,24 +308,93 @@ function registerIpcHandlers(ytmSession) {
     return false;
   });
 
+  ipcMain.handle(IPC.LYRICS_GET, async (ev, query) => {
+    if (!isLyricsSender(ev) && !isTrustedUiSender(ev)) return null;
+    if (!lyricsClient) return null;
+    return lyricsClient.getLyrics(query || {});
+  });
+
+  ipcMain.handle(IPC.SLEEP_TIMER_GET, (ev) => {
+    if (!isTrustedUiSender(ev) || !sleepTimer) return null;
+    return sleepTimer.getStatus();
+  });
+
+  ipcMain.handle(IPC.SLEEP_TIMER_SET, (ev, req) => {
+    if (!isTrustedUiSender(ev) || !sleepTimer) return null;
+    if (!req || req.mode === "off") {
+      sleepTimer.cancel();
+      return sleepTimer.getStatus();
+    }
+    if (req.mode === "track_end") {
+      const curKey = lastPlaybackState
+        ? lastPlaybackState.videoId || `${lastPlaybackState.title || ""}::${lastPlaybackState.artist || ""}`
+        : null;
+      return sleepTimer.setEndOfTrack(curKey);
+    }
+    return sleepTimer.setMinutes(req.minutes);
+  });
+
+  ipcMain.handle(IPC.LASTFM_AUTH_BEGIN, async (ev, creds) => {
+    if (!isTrustedUiSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
+    try {
+      const apiKey = String((creds && creds.apiKey) || "").trim();
+      const apiSecret = String((creds && creds.apiSecret) || "").trim();
+      await handleSettingsUpdate({ lastfm: { apiKey, apiSecret } });
+      const { authUrl } = await lastFmClient.beginAuth(apiKey, apiSecret);
+      shell.openExternal(authUrl);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : "Last.fm auth failed" };
+    }
+  });
+
+  ipcMain.handle(IPC.LASTFM_AUTH_COMPLETE, async (ev) => {
+    if (!isTrustedUiSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
+    try {
+      const cur = settingsStore.get().lastfm;
+      const { sessionKey, username } = await lastFmClient.completeAuth(cur.apiKey, cur.apiSecret);
+      const next = await handleSettingsUpdate({
+        lastfm: { enabled: true, sessionKey, username },
+      });
+      return { ok: true, username, settings: next };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : "Failed to complete auth" };
+    }
+  });
+
+  ipcMain.handle(IPC.LASTFM_DISCONNECT, async (ev) => {
+    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (lastFmClient) lastFmClient.reset();
+    const next = await handleSettingsUpdate({
+      lastfm: { enabled: false, sessionKey: "", username: "" },
+    });
+    return { ok: true, settings: next };
+  });
+
   ipcMain.on(IPC.STATE_UPDATE, (ev, msg) => {
     if (!isYtmSender(ev) || !msg || typeof msg !== "object") return;
     if (msg.type === "UPDATE" && msg.data) {
       lastPlaybackState = msg.data;
       bridgeManager.sendUpdate(msg.data);
       osIntegration.updatePlaybackState(msg.data);
+      osIntegration.showTrackNotification(msg.data);
+      if (sleepTimer) sleepTimer.onTrackUpdate(msg.data);
+      if (lastFmClient) lastFmClient.onPlaybackState(msg.data).catch(() => {});
       const win = windowManager.getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send(IPC.STATE_UPDATE, msg.data);
       }
+      windowManager.sendToLyrics(IPC.STATE_UPDATE, msg.data);
     } else if (msg.type === "CLEAR") {
       lastPlaybackState = null;
       bridgeManager.sendClear();
       osIntegration.updatePlaybackState(null);
+      if (lastFmClient) lastFmClient.reset();
       const win = windowManager.getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send(IPC.STATE_UPDATE, null);
       }
+      windowManager.sendToLyrics(IPC.STATE_UPDATE, null);
     }
   });
 
@@ -321,8 +405,16 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.on(IPC.PLAYER_COMMAND, (ev, cmd) => {
-    if (!isTrustedUiSender(ev)) return;
+    if (!isTrustedUiSender(ev) && !isLyricsSender(ev)) return;
     windowManager.sendToYtm(IPC.PLAYER_COMMAND, cmd);
+  });
+
+  ipcMain.on(IPC.LYRICS_TOGGLE, (ev) => {
+    if (!isTrustedUiSender(ev) && !isLyricsSender(ev)) return;
+    const opened = windowManager.toggleLyrics();
+    if (opened && lastPlaybackState) {
+      windowManager.sendToLyrics(IPC.STATE_UPDATE, lastPlaybackState);
+    }
   });
 
   ipcMain.on(IPC.WINDOW_ACTION, (ev, action) => {
@@ -351,6 +443,18 @@ app.whenReady().then(async () => {
 
   sponsorBlock = createSponsorBlockClient();
   rydClient = createRydClient();
+  lyricsClient = createLyricsClient({ appVersion: pkg.version || "1.1.0" });
+  sleepTimer = createSleepTimer({
+    onExpire: () => {
+      if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "PAUSE" });
+    },
+    onStatus: (status) => {
+      if (windowManager) windowManager.broadcastToUi(IPC.SLEEP_TIMER_STATUS, status);
+    },
+  });
+  lastFmClient = createLastFmClient({
+    getConfig: () => settingsStore.get().lastfm,
+  });
   updateChecker = createUpdateChecker({
     currentVersion: pkg.version || "1.0.0",
     downloadDir: path.join(userData, "updates"),
@@ -447,6 +551,7 @@ app.whenReady().then(async () => {
   });
   osIntegration.initTray();
   osIntegration.applyLoginItem(initialSettings.startWithWindows);
+  osIntegration.applyGlobalShortcuts(initialSettings.globalShortcuts);
 
   registerIpcHandlers(ytmSession);
 
@@ -469,6 +574,7 @@ app.on("before-quit", (ev) => {
   ev.preventDefault();
   quitHandled = true;
   if (updateChecker) updateChecker.stop();
+  if (sleepTimer) sleepTimer.destroy();
   if (networkRecovery) networkRecovery.stop();
   if (osIntegration) osIntegration.destroy();
   bridgeManager.stop().finally(() => {

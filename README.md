@@ -10,7 +10,7 @@ All-in-one Windows desktop app for YouTube Music with Widevine DRM playback, bui
 - Skips non-music intros, outros, sponsors, and self-promo via SponsorBlock's k-anonymity 4-character SHA-256 prefix API, with a corner toast and an Undo button if a skip jumps too far.
 - Keeps long listening sessions playing with YouTube NonStop (refreshes YouTube's internal idle timestamp and auto-confirms "Video paused. Continue watching?" prompts) and restores community dislike counts on the player bar through Return YouTube Dislike.
 - Integrates Rika's companion bridge (`ytm_bridge.exe`) directly into the app so Discord Rich Presence works immediately with no browser extension or separate installer. Tracks stay synced even when minimized to the taskbar or Windows system tray, and Listen Along over Cloudflare Quick Tunnel (opt-in, off by default, with optional Room Password) downloads `cloudflared.exe` on demand the first time you turn it on.
-- Adds desktop controls and comforts: hovering the Windows taskbar icon reveals Previous, Play/Pause, and Next controls right on the preview card, plus an always-on-top `360×116` Mini-Player with artwork and a scrubbable bar, a 4-tab settings popover (RPC, Playback, Equalizer, Themes), an opt-in DRM-aware 10-band graphic equalizer with one-click recovery if a Widevine track mutes, theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue) plus Custom CSS, hardware media keys, minimize to system tray, optional Start with Windows, and automatic GitHub release updates (downloaded and SHA-256 verified in the background, installed with one click on **Restart & update**; click the version number in Settings to check manually).
+- Adds desktop controls and comforts: a docked **Synced Karaoke Lyrics** drawer powered by LRCLIB (click any line to seek), DRM-safe **Smooth Fade Transitions** between tracks, a **Sleep Timer** (`15m`–`60m` or end of track), opt-in **Last.fm Scrobbling**, silent **Track Notifications**, optional **Global Hotkeys** (`Ctrl+Alt+Space/Left/Right`), Windows taskbar hover controls (Previous, Play/Pause, Next), an always-on-top `360×116` Mini-Player, a 4-tab settings popover, an opt-in DRM-aware 10-band graphic equalizer, theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue) plus Custom CSS, hardware media keys, minimize to system tray, Start with Windows, and automatic GitHub release updates (downloaded and SHA-256 verified in the background, installed with one click on **Restart & update**; click the version number in Settings to check manually).
 
 ## Security and privacy
 
@@ -65,10 +65,10 @@ npm run dist
 ytm-desktop/
 ├── src/
 │   ├── main/                 # Electron main process, window/tray manager, session hardening,
-│   │                         # adblocker, bridge manager, cloudflared, SponsorBlock, RYD
-│   ├── preload/              # Isolated preloads for YTM, shell titlebar, and settings popover
-│   ├── renderer/             # Frameless titlebar + Mini-Player (shell/) and settings UI (popover/)
-│   └── shared/               # Pure shared modules (settings schema, tracker, EQ, ad-pruner, NonStop, RYD)
+│   │                         # adblocker, bridge manager, cloudflared, SponsorBlock, RYD, lyrics, Last.fm, sleep timer, updater
+│   ├── preload/              # Isolated preloads for YTM, shell titlebar, popover, and lyrics drawer
+│   ├── renderer/             # Frameless titlebar + Mini-Player (shell/), settings UI (popover/), lyrics drawer (lyrics/)
+│   └── shared/               # Pure shared modules (settings schema, tracker, EQ, fade, lyrics, Last.fm, ad-pruner, NonStop, RYD, updater)
 ├── resources/bridge/         # Bundled frozen ytm_bridge.exe and isolated config.json (port 28453)
 ├── build/                    # NSIS installer hook for custom shortcut icons
 ├── assets/                   # Original app icons (.ico, .png) and Windows taskbar thumbar glyphs
@@ -84,9 +84,6 @@ ytm-desktop/
 ## Planned
 
 - Linux support (AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and MPRIS media controls).
-- Karaoke / synced lyrics view.
-- Last.fm scrobbling.
-- Offline downloads / playback support (for authorized/personal offline listening).
 
 ## Contributing
 

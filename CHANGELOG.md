@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Synced Karaoke Lyrics Drawer:** Toggleable right-side lyrics drawer powered by LRCLIB with live auto-scrolling karaoke highlight, click-to-seek on any synced line, plain-lyrics fallback, and instrumental detection.
+- **DRM-Safe Smooth Fade Transitions:** Opt-in smooth volume fade-out at track end and fade-in on track start (1s–6s configurable) using native `video.volume` so it never touches Web Audio and works cleanly on Widevine DRM tracks.
+- **Sleep Timer:** Pause playback automatically after `15m`, `30m`, `45m`, `60m`, or at the **End of the current track**, with a live titlebar countdown pill.
+- **Last.fm Scrobbling:** Opt-in official Last.fm API integration (bring-your-own free Last.fm API key/secret, browser auth, Now Playing, and official scrobble rules).
+- **Track Notifications & Global Hotkeys:** Opt-in silent Windows toast notifications on track change while unfocused, and opt-in global shortcuts (`Ctrl+Alt+Space`, `Ctrl+Alt+Left`, `Ctrl+Alt+Right`).
 - **Automatic updates:** When a newer GitHub release exists, the installer is downloaded in the background and verified against the SHA-256 digest GitHub publishes for the asset (a mismatch is discarded and never run). The titlebar pill and Settings banner then show **Restart & update**. Clicking it closes the app, runs the installer silently, and reopens the new version, with no prompts.
 
 ### Fixed

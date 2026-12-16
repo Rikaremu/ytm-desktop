@@ -93,17 +93,21 @@ test("pickYtmSettings strips sensitive bridge secrets and non-YTM fields", () =>
     customCss: "body { color: red; }",
     adblock: false,
     sponsorBlock: true,
+    lastfm: { enabled: true, apiKey: "KEY", apiSecret: "SECRET", sessionKey: "SESS", username: "rika" },
   });
   const ytmOnly = pickYtmSettings(full);
   assert.deepEqual(Object.keys(ytmOnly).sort(), [
     "adblock",
     "eq",
+    "fadeDurationSec",
+    "fadeTransitions",
     "nonStop",
     "returnDislike",
     "sponsorBlock",
     "sponsorBlockCategories",
   ]);
   assert.equal(ytmOnly.roomPassword, undefined);
+  assert.equal(ytmOnly.lastfm, undefined);
   assert.equal(ytmOnly.customCss, undefined);
   assert.equal(ytmOnly.adblock, false);
 });
@@ -129,9 +133,10 @@ test("theme presets avoid third-party brand names and migrate legacy spotify the
   assert.equal(normalizeSettings({ theme: "emerald" }).theme, "emerald");
 });
 
-test("POPOVER_EXTERNAL_LINKS pins only Rika's GitHub and Buy Me a Coffee URLs", () => {
+test("POPOVER_EXTERNAL_LINKS pins only allowlisted external URLs", () => {
   assert.deepEqual(POPOVER_EXTERNAL_LINKS, {
     github: "https://github.com/Rikaremu/ytm-desktop",
     coffee: "https://buymeacoffee.com/rikarem",
+    lastfmApi: "https://www.last.fm/api/account/create",
   });
 });

@@ -45,7 +45,14 @@ runtime remains under its own terms and is not part of the GPLv3 codebase):
    - Copyright: Cloudflare, Inc.
    - Source: https://github.com/cloudflare/cloudflared
 
-7. YTM-RPC Companion Bridge (ytm_bridge.exe)
+7. LRCLIB API (On demand when the Lyrics drawer is open)
+   - Service: https://lrclib.net
+   - Open, free synced-lyrics database queried for karaoke/plain lyrics display.
+
+8. Last.fm Web Services API (Opt-in when user connects a Last.fm account)
+   - Service: https://www.last.fm/api
+
+9. YTM-RPC Companion Bridge (ytm_bridge.exe)
    - Author: Rika (https://github.com/Rikaremu/ytm-rpc)
    - Bundles:
      * Python runtime — Python Software Foundation License (PSF)

@@ -94,9 +94,31 @@ const chkSb = document.getElementById("chk-sb");
 const sbCatsWrap = document.getElementById("sb-cats");
 const chkNonStop = document.getElementById("chk-nonstop");
 const chkRyd = document.getElementById("chk-ryd");
+const chkFade = document.getElementById("chk-fade");
+const fadeRow = document.getElementById("fade-row");
+const rngFade = document.getElementById("rng-fade");
+const lblFade = document.getElementById("lbl-fade");
+const sleepStatusLbl = document.getElementById("sleep-status-lbl");
+const btnSleepCancel = document.getElementById("btn-sleep-cancel");
+const sleepPresetBtns = document.querySelectorAll(".sleep-btn[data-sleep]");
+const chkNotif = document.getElementById("chk-notif");
+const chkHotkeys = document.getElementById("chk-hotkeys");
 const chkTray = document.getElementById("chk-tray");
 const chkStartup = document.getElementById("chk-startup");
 const btnResetLogin = document.getElementById("btn-reset-login");
+
+const chkLfm = document.getElementById("chk-lfm");
+const lfmDesc = document.getElementById("lfm-desc");
+const lfmSetup = document.getElementById("lfm-setup");
+const lfmConnected = document.getElementById("lfm-connected");
+const lfmUserLbl = document.getElementById("lfm-user-lbl");
+const inpLfmKey = document.getElementById("inp-lfm-key");
+const inpLfmSecret = document.getElementById("inp-lfm-secret");
+const btnLfmConnect = document.getElementById("btn-lfm-connect");
+const btnLfmComplete = document.getElementById("btn-lfm-complete");
+const btnLfmApiHelp = document.getElementById("btn-lfm-api-help");
+const btnLfmDisconnect = document.getElementById("btn-lfm-disconnect");
+const lfmMsg = document.getElementById("lfm-msg");
 
 const emeBanner = document.getElementById("eme-banner");
 const btnEmeRecover = document.getElementById("btn-eme-recover");
@@ -335,9 +357,30 @@ function renderSettings() {
   sbCatsWrap.classList.toggle("hidden", !settings.sponsorBlock);
   chkNonStop.checked = Boolean(settings.nonStop);
   chkRyd.checked = Boolean(settings.returnDislike);
+  chkFade.checked = Boolean(settings.fadeTransitions);
+  fadeRow.classList.toggle("hidden", !settings.fadeTransitions);
+  rngFade.value = String(settings.fadeDurationSec || 3);
+  lblFade.textContent = `${settings.fadeDurationSec || 3}s`;
 
+  chkNotif.checked = Boolean(settings.trackNotifications);
+  chkHotkeys.checked = Boolean(settings.globalShortcuts);
   chkTray.checked = Boolean(settings.closeToTray);
   chkStartup.checked = Boolean(settings.startWithWindows);
+
+  const lfm = settings.lastfm || {};
+  const lfmAuthed = Boolean(lfm.sessionKey);
+  chkLfm.checked = Boolean(lfm.enabled && lfmAuthed);
+  chkLfm.disabled = !lfmAuthed;
+  lfmSetup.classList.toggle("hidden", lfmAuthed);
+  lfmConnected.classList.toggle("hidden", !lfmAuthed);
+  if (lfmAuthed) {
+    lfmDesc.textContent = `Signed in as ${lfm.username || "Last.fm user"}`;
+    lfmUserLbl.textContent = `Connected: ${lfm.username || "Last.fm"}`;
+  } else {
+    lfmDesc.textContent = "Not connected — scrobble plays to your profile";
+    if (document.activeElement !== inpLfmKey) inpLfmKey.value = lfm.apiKey || "";
+    if (document.activeElement !== inpLfmSecret) inpLfmSecret.value = lfm.apiSecret || "";
+  }
 
   chkEq.checked = Boolean(settings.eq.enabled);
   selEqPreset.value = settings.eq.preset || "flat";
@@ -390,8 +433,103 @@ chkAdblock.addEventListener("change", () => savePatch({ adblock: chkAdblock.chec
 chkSb.addEventListener("change", () => savePatch({ sponsorBlock: chkSb.checked }));
 chkNonStop.addEventListener("change", () => savePatch({ nonStop: chkNonStop.checked }));
 chkRyd.addEventListener("change", () => savePatch({ returnDislike: chkRyd.checked }));
+chkFade.addEventListener("change", () => {
+  fadeRow.classList.toggle("hidden", !chkFade.checked);
+  savePatch({ fadeTransitions: chkFade.checked });
+});
+rngFade.addEventListener("input", () => {
+  lblFade.textContent = `${rngFade.value}s`;
+});
+rngFade.addEventListener("change", () => {
+  savePatch({ fadeDurationSec: Number(rngFade.value) });
+});
+chkNotif.addEventListener("change", () => savePatch({ trackNotifications: chkNotif.checked }));
+chkHotkeys.addEventListener("change", () => savePatch({ globalShortcuts: chkHotkeys.checked }));
 chkTray.addEventListener("change", () => savePatch({ closeToTray: chkTray.checked }));
 chkStartup.addEventListener("change", () => savePatch({ startWithWindows: chkStartup.checked }));
+
+function fmtSleepRemaining(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function renderSleepTimer(st) {
+  const active = Boolean(st && st.active);
+  btnSleepCancel.classList.toggle("hidden", !active);
+  if (!active) {
+    sleepStatusLbl.className = "status-badge";
+    sleepStatusLbl.textContent = "Off";
+  } else if (st.mode === "track_end") {
+    sleepStatusLbl.className = "status-badge ok";
+    sleepStatusLbl.textContent = "End of track";
+  } else {
+    sleepStatusLbl.className = "status-badge ok";
+    sleepStatusLbl.textContent = fmtSleepRemaining(st.remainingSec || 0);
+  }
+}
+
+sleepPresetBtns.forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const val = btn.dataset.sleep;
+    const req = val === "track_end" ? { mode: "track_end" } : { mode: "countdown", minutes: Number(val) };
+    const st = await window.popoverApi.setSleepTimer(req);
+    renderSleepTimer(st);
+  });
+});
+btnSleepCancel.addEventListener("click", async () => {
+  const st = await window.popoverApi.setSleepTimer({ mode: "off" });
+  renderSleepTimer(st);
+});
+
+function showLfmMessage(text) {
+  if (!text) {
+    lfmMsg.classList.add("hidden");
+    lfmMsg.textContent = "";
+    return;
+  }
+  lfmMsg.textContent = text;
+  lfmMsg.classList.remove("hidden");
+}
+
+chkLfm.addEventListener("change", () => {
+  if (!settings) return;
+  savePatch({ lastfm: { enabled: chkLfm.checked } });
+});
+btnLfmApiHelp.addEventListener("click", () => window.popoverApi.openExternal("lastfmApi"));
+btnLfmConnect.addEventListener("click", async () => {
+  showLfmMessage("");
+  const res = await window.popoverApi.lastfmBeginAuth({
+    apiKey: inpLfmKey.value,
+    apiSecret: inpLfmSecret.value,
+  });
+  if (res && res.ok) {
+    btnLfmComplete.classList.remove("hidden");
+    showLfmMessage("Approve in your browser, then click 'Complete Auth'.");
+  } else {
+    showLfmMessage((res && res.error) || "Failed to start Last.fm auth");
+  }
+});
+btnLfmComplete.addEventListener("click", async () => {
+  showLfmMessage("");
+  const res = await window.popoverApi.lastfmCompleteAuth();
+  if (res && res.ok) {
+    btnLfmComplete.classList.add("hidden");
+    if (res.settings) {
+      settings = res.settings;
+      renderSettings();
+    }
+  } else {
+    showLfmMessage((res && res.error) || "Authorization not confirmed yet");
+  }
+});
+btnLfmDisconnect.addEventListener("click", async () => {
+  const res = await window.popoverApi.lastfmDisconnect();
+  if (res && res.settings) {
+    settings = res.settings;
+    renderSettings();
+  }
+});
 
 btnResetLogin.addEventListener("click", async () => {
   if (!resetArmed) {
@@ -476,6 +614,7 @@ window.popoverApi.onEmeStatus((s) => {
   emeBanner.classList.toggle("hidden", !Boolean(s && s.active));
 });
 window.popoverApi.onUpdateStatus((u) => renderUpdateState(u, false));
+window.popoverApi.onSleepTimer(renderSleepTimer);
 window.popoverApi.onCloudflaredProgress((p) => {
   if (!p) return;
   if (p.error) {
@@ -507,12 +646,14 @@ Promise.all([
   window.popoverApi.getBridgeStatus(),
   window.popoverApi.getEmeStatus(),
   window.popoverApi.getUpdateStatus(),
+  window.popoverApi.getSleepTimer(),
 ])
-  .then(([s, status, eme, update]) => {
+  .then(([s, status, eme, update, sleep]) => {
     settings = s;
     bridgeStatus = status || bridgeStatus;
     emeBanner.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdateState(update, false);
+    renderSleepTimer(sleep);
     renderSettings();
   })
   .catch(() => {});

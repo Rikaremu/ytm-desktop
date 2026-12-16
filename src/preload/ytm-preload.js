@@ -6,6 +6,7 @@ const { IPC } = require("../shared/constants");
 const { findSkipSegment } = require("../shared/ad-pruner-core");
 const { shouldSendStateUpdate, cleanArtistName } = require("../shared/tracker-core");
 const { isContinueWatchingPrompt } = require("../shared/nonstop-core");
+const { computeFadeMultiplier } = require("../shared/fade-core");
 const { formatCompactCount } = require("../shared/ryd-core");
 const { buildMainWorldScript } = require("./ytm-main-world");
 
@@ -26,6 +27,8 @@ let currentSettings = {
   sponsorBlockCategories: ["sponsor", "selfpromo", "interaction", "intro", "outro", "music_offtopic"],
   nonStop: true,
   returnDislike: true,
+  fadeTransitions: false,
+  fadeDurationSec: 3,
   eq: { enabled: false, preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
 };
 
@@ -626,13 +629,67 @@ function hookVideo() {
   });
 }
 
+// DRM-safe Smooth Fade Transitions via native video.volume (never touches Web Audio)
+let userBaseVolume = null;
+let lastAppliedFadeVol = null;
+let fadeInterval = null;
+
+function restoreFadeVolume() {
+  const v = getPrimaryVideo();
+  if (v && userBaseVolume !== null && lastAppliedFadeVol !== null) {
+    v.volume = Math.max(0, Math.min(1, userBaseVolume));
+  }
+  lastAppliedFadeVol = null;
+}
+
+function tickSmoothFade() {
+  if (!currentSettings.fadeTransitions) {
+    if (lastAppliedFadeVol !== null) restoreFadeVolume();
+    return;
+  }
+  const v = getPrimaryVideo();
+  if (!v || !v.currentSrc || v.muted) return;
+
+  // Detect user dragging the volume slider vs our own fade writes
+  if (
+    userBaseVolume === null ||
+    lastAppliedFadeVol === null ||
+    Math.abs(v.volume - lastAppliedFadeVol) > 0.025
+  ) {
+    if (v.volume > 0.06) userBaseVolume = v.volume;
+  }
+  if (userBaseVolume === null) userBaseVolume = v.volume;
+
+  const mult = computeFadeMultiplier({
+    enabled: true,
+    currentTime: v.currentTime,
+    duration: v.duration,
+    fadeSec: currentSettings.fadeDurationSec,
+    isLive: detectIsLive(v),
+    paused: v.paused,
+  });
+
+  if (mult < 0.999) {
+    const target = Math.max(0, Math.min(1, userBaseVolume * mult));
+    lastAppliedFadeVol = target;
+    v.volume = target;
+  } else if (lastAppliedFadeVol !== null) {
+    v.volume = Math.max(0, Math.min(1, userBaseVolume));
+    lastAppliedFadeVol = null;
+  }
+}
+
 ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   if (!nextSettings || typeof nextSettings !== "object") return;
   const prevSb = currentSettings.sponsorBlock;
   const prevCats = JSON.stringify(currentSettings.sponsorBlockCategories || []);
   const prevRyd = currentSettings.returnDislike;
+  const prevFade = currentSettings.fadeTransitions;
   currentSettings = nextSettings;
   pushConfigToMainWorld();
+  if (prevFade && !currentSettings.fadeTransitions) {
+    restoreFadeVolume();
+  }
   if (!currentSettings.sponsorBlock) {
     sbSegments = [];
     sbSkippedUuids.clear();
@@ -664,6 +721,10 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
       const btn = document.querySelector("#play-pause-button, .ytp-play-button");
       if (btn) btn.click();
     }
+    setTimeout(() => sendUpdate(true), 250);
+  } else if (cmd.type === "PAUSE") {
+    const v = getPrimaryVideo();
+    if (v && !v.paused) v.pause();
     setTimeout(() => sendUpdate(true), 250);
   } else if (cmd.type === "NEXT") {
     const btn = document.querySelector(".next-button, .ytp-next-button");
@@ -704,6 +765,7 @@ function startObservers() {
     dismissContinueWatchingIfPresent();
     sendUpdate(false);
   }, 1500);
+  fadeInterval = setInterval(tickSmoothFade, 100);
   setTimeout(() => sendUpdate(true), 2000);
 }
 
@@ -718,6 +780,8 @@ window.addEventListener("pagehide", () => {
   if (durTimer) { clearTimeout(durTimer); durTimer = null; }
   if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
   if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (fadeInterval) { clearInterval(fadeInterval); fadeInterval = null; }
+  restoreFadeVolume();
   if (lastSent && lastSent.type === "STATE") {
     lastSent = null;
     ipcRenderer.send(IPC.STATE_UPDATE, { type: "CLEAR" });

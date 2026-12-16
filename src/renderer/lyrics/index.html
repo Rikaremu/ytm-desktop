@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Lyrics — YTM Desktop by Rika</title>
+  <link rel="stylesheet" href="lyrics.css">
+</head>
+<body>
+  <div class="drawer">
+    <header class="hdr">
+      <div class="hdr-meta">
+        <div class="hdr-top">
+          <span class="hdr-label">Lyrics</span>
+          <span id="lyrics-badge" class="badge hidden">Synced</span>
+        </div>
+        <div id="lyrics-title" class="track-title">Nothing playing</div>
+        <div id="lyrics-artist" class="track-artist">Play a track to load synced lyrics</div>
+      </div>
+      <button id="btn-close-lyrics" class="close-btn" title="Close Lyrics" aria-label="Close Lyrics">&times;</button>
+    </header>
+
+    <main id="lyrics-body" class="body">
+      <div id="lyrics-empty" class="empty">Play a song on YouTube Music to see live karaoke lyrics here.</div>
+      <div id="lyrics-lines" class="lines hidden"></div>
+      <pre id="lyrics-plain" class="plain hidden"></pre>
+    </main>
+
+    <footer class="ftr">
+      <span>Powered by LRCLIB</span>
+      <span id="ftr-hint">Click any synced line to seek</span>
+    </footer>
+  </div>
+  <script src="lyrics.js"></script>
+</body>
+</html>

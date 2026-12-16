@@ -1,7 +1,13 @@
 "use strict";
 
 const path = require("node:path");
-const { Tray, Menu, nativeImage } = require("electron");
+const { Tray, Menu, Notification, globalShortcut, nativeImage } = require("electron");
+
+const GLOBAL_HOTKEYS = [
+  { accelerator: "CommandOrControl+Alt+Space", cmd: { type: "PLAYPAUSE" } },
+  { accelerator: "CommandOrControl+Alt+Right", cmd: { type: "NEXT" } },
+  { accelerator: "CommandOrControl+Alt+Left", cmd: { type: "PREV" } },
+];
 
 function createOsIntegration({
   app,
@@ -17,7 +23,9 @@ function createOsIntegration({
 }) {
   let tray = null;
   let lastState = null;
+  let lastNotifiedKey = "";
   let thumbarTimers = [];
+  let registeredHotkeys = [];
 
   const iconApp = nativeImage.createFromPath(path.join(assetsDir, "icon.png"));
   const iconPrev = nativeImage.createFromPath(path.join(assetsDir, "thumbar", "prev.png"));
@@ -124,6 +132,58 @@ function createOsIntegration({
     rebuildTrayMenu();
   }
 
+  function showTrackNotification(state) {
+    if (!state || state.type !== "STATE" || state.paused || !state.title) return;
+    const settings = getSettings();
+    if (!settings || !settings.trackNotifications) return;
+    const key = `${state.videoId || ""}::${state.title}::${state.artist || ""}`;
+    if (key === lastNotifiedKey) return;
+    lastNotifiedKey = key;
+
+    const win = getMainWindow();
+    if (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused()) {
+      return;
+    }
+    try {
+      if (!Notification.isSupported()) return;
+      const n = new Notification({
+        title: String(state.title).slice(0, 120),
+        body: String(state.artist || "YouTube Music").slice(0, 120),
+        icon: path.join(assetsDir, "icon.png"),
+        silent: true,
+      });
+      n.on("click", () => {
+        if (win && !win.isDestroyed()) {
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+        }
+      });
+      n.show();
+    } catch (_) {}
+  }
+
+  function unregisterHotkeys() {
+    for (const acc of registeredHotkeys) {
+      try {
+        globalShortcut.unregister(acc);
+      } catch (_) {}
+    }
+    registeredHotkeys = [];
+  }
+
+  function applyGlobalShortcuts(enabled) {
+    unregisterHotkeys();
+    if (!enabled) return;
+    for (const { accelerator, cmd } of GLOBAL_HOTKEYS) {
+      try {
+        if (globalShortcut.register(accelerator, () => onPlayerCommand(cmd))) {
+          registeredHotkeys.push(accelerator);
+        }
+      } catch (_) {}
+    }
+  }
+
   function applyLoginItem(startWithWindows) {
     try {
       if (!app.isPackaged) return;
@@ -133,6 +193,7 @@ function createOsIntegration({
 
   function destroy() {
     clearThumbarTimers();
+    unregisterHotkeys();
     if (tray) {
       tray.destroy();
       tray = null;
@@ -144,6 +205,8 @@ function createOsIntegration({
     applyThumbar,
     rebuildTrayMenu,
     updatePlaybackState,
+    showTrackNotification,
+    applyGlobalShortcuts,
     applyLoginItem,
     destroy,
   };
