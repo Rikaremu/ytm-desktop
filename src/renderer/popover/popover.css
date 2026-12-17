@@ -458,6 +458,25 @@ html, body {
   line-height: 1.35;
 }
 
+.hk-grid {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.hk-input {
+  cursor: pointer;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.hk-input.recording {
+  border-color: #ff3a3a;
+  color: #ff8888;
+}
+
 /* Equalizer */
 .eme-banner {
   background: #2c1414;

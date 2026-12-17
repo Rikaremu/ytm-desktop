@@ -267,17 +267,56 @@ html, body {
   color: #fff;
 }
 
-/* Mini-Player (360x116) */
+/* Mini-Player (360x116 or 360x142 with live synced lyric strip) */
 .mini-player {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 12px;
   background: linear-gradient(135deg, #111111 0%, #090909 100%);
   border: 1px solid #262626;
   -webkit-app-region: drag;
+}
+
+.mini-main-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.mini-lyric {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  color: #cfcfcf;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 6px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mini-vol-toast {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 10, 12, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .mini-art-wrap {

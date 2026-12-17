@@ -10,15 +10,18 @@ const {
   AD_COSMETIC_CSS,
 } = require("../shared/constants");
 const { pickYtmSettings } = require("../shared/settings-schema");
+const { buildDynamicThemeCss } = require("../shared/theme-color-core");
 
 const TITLEBAR_HEIGHT = 36;
 const MINI_WIDTH = 360;
 const MINI_HEIGHT = 116;
+const MINI_HEIGHT_LYRICS = 142;
 
 function createWindowManager({
   appIconPath,
   getSettings,
   isQuitting,
+  shouldStartMinimized,
   onShow,
   onMiniChange,
 }) {
@@ -35,6 +38,22 @@ function createWindowManager({
   let themeCssKey = null;
   let customCssKey = null;
   let adCssKey = null;
+  let latestDynamicPalette = null;
+
+  function currentMiniHeight() {
+    const s = getSettings();
+    return s && s.miniPlayerLyrics ? MINI_HEIGHT_LYRICS : MINI_HEIGHT;
+  }
+
+  function syncMiniSize() {
+    if (!miniMode || !mainWindow || mainWindow.isDestroyed()) return;
+    const h = currentMiniHeight();
+    const b = mainWindow.getBounds();
+    if (b.height !== h) {
+      mainWindow.setMinimumSize(MINI_WIDTH, h);
+      mainWindow.setBounds({ x: b.x, y: b.y, width: MINI_WIDTH, height: h });
+    }
+  }
 
   function emitModeChanged() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -124,12 +143,13 @@ function createWindowManager({
       savedNormalBounds = mainWindow.getNormalBounds();
       if (savedMaximized) mainWindow.unmaximize();
       miniMode = true;
-      mainWindow.setMinimumSize(MINI_WIDTH, MINI_HEIGHT);
+      const miniH = currentMiniHeight();
+      mainWindow.setMinimumSize(MINI_WIDTH, miniH);
       mainWindow.setBounds({
         x: savedNormalBounds.x + Math.max(0, savedNormalBounds.width - MINI_WIDTH),
         y: savedNormalBounds.y,
         width: MINI_WIDTH,
-        height: MINI_HEIGHT,
+        height: miniH,
       });
       mainWindow.setResizable(false);
       mainWindow.setAlwaysOnTop(true, "floating");
@@ -155,7 +175,19 @@ function createWindowManager({
     if (typeof onMiniChange === "function") onMiniChange(miniMode);
   }
 
-  async function applyStyles(settings) {
+  async function applyStyles(settings, dynamicPalette = undefined) {
+    if (dynamicPalette !== undefined) {
+      latestDynamicPalette = dynamicPalette;
+    }
+    const isDynamic = settings && settings.theme === "dynamic";
+    const accentPayload =
+      isDynamic && latestDynamicPalette
+        ? { accent: latestDynamicPalette.accent, bg: latestDynamicPalette.bg }
+        : { accent: null, bg: null };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
+    }
+
     if (!ytmView || ytmView.webContents.isDestroyed()) return;
     const wc = ytmView.webContents;
     const url = wc.getURL() || "";
@@ -166,9 +198,14 @@ function createWindowManager({
         await wc.removeInsertedCSS(themeCssKey).catch(() => {});
         themeCssKey = null;
       }
-      const preset = THEME_PRESETS[settings.theme] || THEME_PRESETS.default;
-      if (preset && preset.css) {
-        themeCssKey = await wc.insertCSS(preset.css);
+      if (isDynamic) {
+        const dynCss = buildDynamicThemeCss(latestDynamicPalette);
+        if (dynCss) themeCssKey = await wc.insertCSS(dynCss);
+      } else {
+        const preset = THEME_PRESETS[settings.theme] || THEME_PRESETS.default;
+        if (preset && preset.css) {
+          themeCssKey = await wc.insertCSS(preset.css);
+        }
       }
 
       if (customCssKey) {
@@ -276,8 +313,11 @@ function createWindowManager({
 
     mainWindow.once("ready-to-show", () => {
       layoutViews();
-      mainWindow.show();
-      if (typeof onShow === "function") onShow();
+      const hidden = typeof shouldStartMinimized === "function" && shouldStartMinimized();
+      if (!hidden) {
+        mainWindow.show();
+        if (typeof onShow === "function") onShow();
+      }
     });
 
     mainWindow.on("show", () => {
@@ -384,6 +424,7 @@ function createWindowManager({
     reloadYtm,
     showAndFocus,
     toggleMiniMode,
+    syncMiniSize,
     togglePopover,
     toggleLyrics,
     closePopover,

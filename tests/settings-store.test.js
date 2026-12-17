@@ -98,13 +98,20 @@ test("pickYtmSettings strips sensitive bridge secrets and non-YTM fields", () =>
   const ytmOnly = pickYtmSettings(full);
   assert.deepEqual(Object.keys(ytmOnly).sort(), [
     "adblock",
+    "audioOutputDeviceId",
+    "disableAutoplayOnLaunch",
     "eq",
+    "exponentialVolume",
     "fadeDurationSec",
     "fadeTransitions",
     "nonStop",
+    "playbackRate",
+    "preservesPitch",
     "returnDislike",
+    "skipDisliked",
     "sponsorBlock",
     "sponsorBlockCategories",
+    "volumeStep",
   ]);
   assert.equal(ytmOnly.roomPassword, undefined);
   assert.equal(ytmOnly.lastfm, undefined);
@@ -138,5 +145,6 @@ test("POPOVER_EXTERNAL_LINKS pins only allowlisted external URLs", () => {
     github: "https://github.com/Rikaremu/ytm-desktop",
     coffee: "https://buymeacoffee.com/rikarem",
     lastfmApi: "https://www.last.fm/api/account/create",
+    listenbrainzToken: "https://listenbrainz.org/settings/",
   });
 });

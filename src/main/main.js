@@ -1,8 +1,9 @@
 "use strict";
 
+const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { app, clipboard, ipcMain, net, session, shell } = require("electron");
+const { app, clipboard, dialog, ipcMain, net, session, shell } = require("electron");
 const electron = require("electron");
 
 const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shared/constants");
@@ -18,6 +19,10 @@ const { createRydClient } = require("./ryd");
 const { createLyricsClient } = require("./lyrics");
 const { createSleepTimer } = require("./sleep-timer");
 const { createLastFmClient } = require("./lastfm");
+const { createListenBrainzClient } = require("./listenbrainz");
+const { createCompanionApiServer } = require("./companion-api");
+const { createPlaylistImporter } = require("./playlist-importer");
+const { createDynamicThemeExtractor } = require("./dynamic-theme");
 const { createUpdateChecker } = require("./updater");
 const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
 const { isAllowedReleaseUrl } = require("../shared/updater-core");
@@ -26,6 +31,7 @@ const {
   parseExplicitYoutubeUrl,
   buildYoutubeNavTarget,
 } = require("../shared/youtube-url-core");
+const { extractDeepLinkFromArgv, parseDeepLinkUrl } = require("../shared/deep-link-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
 const pkg = require("../../package.json");
@@ -64,9 +70,14 @@ let rydClient = null;
 let lyricsClient = null;
 let sleepTimer = null;
 let lastFmClient = null;
+let listenBrainzClient = null;
+let companionApi = null;
+let playlistImporter = null;
+let dynamicTheme = null;
 let updateChecker = null;
 let networkRecovery = null;
 let lastPlaybackState = null;
+let audioOutputDevices = [];
 let emeState = { active: false };
 let abLoopState = { a: null, b: null, active: false };
 let ytmUrlState = { onYoutube: false, videoId: null };
@@ -75,8 +86,25 @@ let lastInterceptedSearch = { query: "", at: 0 };
 let cloudflaredDownloading = false;
 let listenAlongCancelRequested = false;
 
-app.on("second-instance", () => {
+const launchedHiddenArg = process.argv.some((a) => a === "--hidden" || a === "--minimized");
+let initialDeepLinkUrl = extractDeepLinkFromArgv(process.argv);
+
+function handleDeepLink(rawUrl) {
+  const target = parseDeepLinkUrl(rawUrl);
+  if (!target || !windowManager) return false;
+  pendingVideoFallback =
+    target.mode === "ytm_video" && target.videoId
+      ? { videoId: target.videoId, expiresAt: Date.now() + 12000 }
+      : null;
+  windowManager.showAndFocus();
+  windowManager.loadYtm(target.url);
+  return true;
+}
+
+app.on("second-instance", (_ev, argv) => {
   if (windowManager) windowManager.showAndFocus();
+  const deepUrl = extractDeepLinkFromArgv(argv);
+  if (deepUrl) handleDeepLink(deepUrl);
 });
 
 async function waitForWidevineComponents() {
@@ -175,13 +203,30 @@ async function handleSettingsUpdate(patch) {
     next.customCss !== prev.customCss ||
     next.adblock !== prev.adblock
   ) {
-    await windowManager.applyStyles(next);
+    let pal = undefined;
+    if (next.theme === "dynamic" && dynamicTheme && lastPlaybackState && lastPlaybackState.artworkUrl) {
+      pal = await dynamicTheme.extractForUrl(lastPlaybackState.artworkUrl);
+    }
+    await windowManager.applyStyles(next, pal);
   }
-  if (next.startWithWindows !== prev.startWithWindows) {
-    osIntegration.applyLoginItem(next.startWithWindows);
+  if (next.startWithWindows !== prev.startWithWindows || next.startMinimized !== prev.startMinimized) {
+    osIntegration.applyLoginItem(next.startWithWindows, next.startMinimized);
   }
-  if (next.globalShortcuts !== prev.globalShortcuts) {
-    osIntegration.applyGlobalShortcuts(next.globalShortcuts);
+  if (
+    next.globalShortcuts !== prev.globalShortcuts ||
+    JSON.stringify(next.globalShortcutKeys) !== JSON.stringify(prev.globalShortcutKeys)
+  ) {
+    osIntegration.applyGlobalShortcuts(next.globalShortcuts, next.globalShortcutKeys);
+  }
+  if (next.miniPlayerLyrics !== prev.miniPlayerLyrics) {
+    windowManager.syncMiniSize();
+  }
+  if (
+    companionApi &&
+    (next.companionApi.enabled !== prev.companionApi.enabled ||
+      next.companionApi.port !== prev.companionApi.port)
+  ) {
+    await companionApi.applyConfig(next.companionApi);
   }
 
   if (didBridgeSettingsChange(prev, next)) {
@@ -380,6 +425,122 @@ function registerIpcHandlers(ytmSession) {
     return { ok: true, settings: next };
   });
 
+  ipcMain.handle(IPC.LISTENBRAINZ_CONNECT, async (ev, token) => {
+    if (!isTrustedUiSender(ev) || !listenBrainzClient) {
+      return { ok: false, error: "Unavailable" };
+    }
+    try {
+      const cleanToken = String(token || "").trim();
+      const { username } = await listenBrainzClient.validateToken(cleanToken);
+      const next = await handleSettingsUpdate({
+        listenbrainz: { enabled: true, token: cleanToken, username },
+      });
+      return { ok: true, username, settings: next };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to connect ListenBrainz" };
+    }
+  });
+
+  ipcMain.handle(IPC.LISTENBRAINZ_DISCONNECT, async (ev) => {
+    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (listenBrainzClient) listenBrainzClient.reset();
+    const next = await handleSettingsUpdate({
+      listenbrainz: { enabled: false, token: "", username: "" },
+    });
+    return { ok: true, settings: next };
+  });
+
+  ipcMain.handle(IPC.COMPANION_API_GET, (ev) => {
+    if (!isTrustedUiSender(ev) || !companionApi) return null;
+    return companionApi.getStatus();
+  });
+
+  ipcMain.handle(IPC.AUDIO_DEVICES_GET, (ev) => {
+    if (!isTrustedUiSender(ev)) return [];
+    windowManager.sendToYtm(IPC.AUDIO_DEVICES_GET);
+    return [...audioOutputDevices];
+  });
+
+  ipcMain.on(IPC.AUDIO_DEVICES_LIST, (ev, devices) => {
+    if (!isYtmSender(ev) || !Array.isArray(devices)) return;
+    audioOutputDevices = devices
+      .filter((d) => d && typeof d.deviceId === "string")
+      .map((d) => ({
+        deviceId: d.deviceId.slice(0, 256),
+        label: String(d.label || "").slice(0, 120),
+      }))
+      .slice(0, 32);
+    windowManager.broadcastToUi(IPC.AUDIO_DEVICES_LIST, audioOutputDevices);
+  });
+
+  ipcMain.on(IPC.VOLUME_STATE, (ev, payload) => {
+    if (!isYtmSender(ev) || !payload || typeof payload !== "object") return;
+    const win = windowManager.getMainWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC.VOLUME_STATE, {
+        percent: Math.max(0, Math.min(100, Math.round(Number(payload.percent) || 0))),
+      });
+    }
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_IMPORT_PICK, async (ev) => {
+    if (!isTrustedUiSender(ev) || !playlistImporter) return { ok: false };
+    const win = windowManager.getMainWindow();
+    const picked = await dialog.showOpenDialog(win || undefined, {
+      title: "Import Playlist (CSV, M3U, or Text)",
+      properties: ["openFile"],
+      filters: [
+        { name: "Playlists", extensions: ["csv", "txt", "m3u", "m3u8"] },
+        { name: "All Files", extensions: ["*"] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const stat = fs.statSync(picked.filePaths[0]);
+      if (stat.size > 2 * 1024 * 1024) {
+        return { ok: false, error: "File is larger than 2 MB" };
+      }
+      const raw = fs.readFileSync(picked.filePaths[0], "utf8");
+      const parsed = playlistImporter.parse(raw);
+      return {
+        ok: true,
+        fileName: path.basename(picked.filePaths[0]),
+        ...parsed,
+      };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to read file" };
+    }
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_IMPORT_PARSE, (ev, rawText) => {
+    if (!isTrustedUiSender(ev) || !playlistImporter) return { ok: false };
+    const parsed = playlistImporter.parse(typeof rawText === "string" ? rawText.slice(0, 500000) : "");
+    return { ok: true, ...parsed };
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_IMPORT_RESOLVE, (ev, tracks) => {
+    if (!isTrustedUiSender(ev) || !playlistImporter) return { ok: false };
+    return playlistImporter.resolveTracks(tracks);
+  });
+
+  ipcMain.on(IPC.PLAYLIST_IMPORT_CANCEL, (ev) => {
+    if (!isTrustedUiSender(ev) || !playlistImporter) return;
+    playlistImporter.cancel();
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_IMPORT_OPEN, (ev, url) => {
+    if (!isTrustedUiSender(ev) || typeof url !== "string") return { ok: false };
+    const safeQueue = /^https:\/\/www\.youtube\.com\/watch_videos\?video_ids=[a-zA-Z0-9_,-]+$/.test(url);
+    const safeWatch = /^https:\/\/music\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(url);
+    if (!safeQueue && !safeWatch) return { ok: false };
+    windowManager.closePopover();
+    windowManager.loadYtm(url);
+    windowManager.focusYtm();
+    return { ok: true };
+  });
+
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
     return { ...abLoopState };
@@ -442,12 +603,30 @@ function registerIpcHandlers(ytmSession) {
   ipcMain.on(IPC.STATE_UPDATE, (ev, msg) => {
     if (!isYtmSender(ev) || !msg || typeof msg !== "object") return;
     if (msg.type === "UPDATE" && msg.data) {
+      const prevArt = lastPlaybackState && lastPlaybackState.artworkUrl;
       lastPlaybackState = msg.data;
       bridgeManager.sendUpdate(msg.data);
       osIntegration.updatePlaybackState(msg.data);
       osIntegration.showTrackNotification(msg.data);
       if (sleepTimer) sleepTimer.onTrackUpdate(msg.data);
       if (lastFmClient) lastFmClient.onPlaybackState(msg.data).catch(() => {});
+      if (listenBrainzClient) listenBrainzClient.onPlaybackState(msg.data).catch(() => {});
+      if (companionApi) companionApi.updateState(msg.data);
+      if (
+        dynamicTheme &&
+        settingsStore.get().theme === "dynamic" &&
+        msg.data.artworkUrl &&
+        msg.data.artworkUrl !== prevArt
+      ) {
+        dynamicTheme
+          .extractForUrl(msg.data.artworkUrl)
+          .then((pal) => {
+            if (pal && settingsStore.get().theme === "dynamic") {
+              windowManager.applyStyles(settingsStore.get(), pal);
+            }
+          })
+          .catch(() => {});
+      }
       const win = windowManager.getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send(IPC.STATE_UPDATE, msg.data);
@@ -458,6 +637,8 @@ function registerIpcHandlers(ytmSession) {
       bridgeManager.sendClear();
       osIntegration.updatePlaybackState(null);
       if (lastFmClient) lastFmClient.reset();
+      if (listenBrainzClient) listenBrainzClient.reset();
+      if (companionApi) companionApi.updateState(null);
       const win = windowManager.getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send(IPC.STATE_UPDATE, null);
@@ -523,6 +704,25 @@ app.whenReady().then(async () => {
   lastFmClient = createLastFmClient({
     getConfig: () => settingsStore.get().lastfm,
   });
+  listenBrainzClient = createListenBrainzClient({
+    getConfig: () => settingsStore.get().listenbrainz,
+  });
+  companionApi = createCompanionApiServer({
+    onStatus: (status) => {
+      if (windowManager) windowManager.broadcastToUi(IPC.COMPANION_API_STATUS, status);
+    },
+  });
+  playlistImporter = createPlaylistImporter({
+    onProgress: (progress) => {
+      if (windowManager) windowManager.broadcastToUi(IPC.PLAYLIST_IMPORT_PROGRESS, progress);
+    },
+  });
+  dynamicTheme = createDynamicThemeExtractor();
+  if (app.isPackaged) {
+    try {
+      app.setAsDefaultProtocolClient("ytmd");
+    } catch (_) {}
+  }
   updateChecker = createUpdateChecker({
     currentVersion: pkg.version || "1.0.0",
     downloadDir: path.join(userData, "updates"),
@@ -555,6 +755,8 @@ app.whenReady().then(async () => {
     appIconPath: path.join(ASSETS_DIR, "icon.png"),
     getSettings: () => settingsStore.get(),
     isQuitting: () => isQuitting,
+    shouldStartMinimized: () =>
+      Boolean(launchedHiddenArg || settingsStore.get().startMinimized) && !initialDeepLinkUrl,
     onShow: () => {
       if (osIntegration) osIntegration.applyThumbar(true);
     },
@@ -653,8 +855,11 @@ app.whenReady().then(async () => {
     },
   });
   osIntegration.initTray();
-  osIntegration.applyLoginItem(initialSettings.startWithWindows);
-  osIntegration.applyGlobalShortcuts(initialSettings.globalShortcuts);
+  osIntegration.applyLoginItem(initialSettings.startWithWindows, initialSettings.startMinimized);
+  osIntegration.applyGlobalShortcuts(
+    initialSettings.globalShortcuts,
+    initialSettings.globalShortcutKeys
+  );
 
   registerIpcHandlers(ytmSession);
 
@@ -662,12 +867,17 @@ app.whenReady().then(async () => {
   bridgeManager.syncSettings(initialSettings);
   bridgeManager.start();
   updateChecker.start();
+  if (initialSettings.companionApi && initialSettings.companionApi.enabled) {
+    companionApi.applyConfig(initialSettings.companionApi).catch(() => {});
+  }
   // Don't let a slow or offline ad-filter download hold up the first page load.
   await Promise.race([
     adblocker.init(ytmSession, initialSettings.adblock),
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
-  windowManager.loadYtm(YTM_URL);
+  const deepTarget = initialDeepLinkUrl ? parseDeepLinkUrl(initialDeepLinkUrl) : null;
+  initialDeepLinkUrl = null;
+  windowManager.loadYtm(deepTarget ? deepTarget.url : YTM_URL);
 });
 
 let quitHandled = false;
@@ -679,8 +889,12 @@ app.on("before-quit", (ev) => {
   if (updateChecker) updateChecker.stop();
   if (sleepTimer) sleepTimer.destroy();
   if (networkRecovery) networkRecovery.stop();
+  if (playlistImporter) playlistImporter.cancel();
   if (osIntegration) osIntegration.destroy();
-  bridgeManager.stop().finally(() => {
+  Promise.allSettled([
+    companionApi ? companionApi.stop() : Promise.resolve(),
+    bridgeManager.stop(),
+  ]).finally(() => {
     app.quit();
   });
 });

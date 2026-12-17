@@ -2,6 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 const { IPC } = require("../shared/constants");
+const { findActiveLineIndex } = require("../shared/lyrics-core");
 
 contextBridge.exposeInMainWorld("shellApi", {
   windowAction: (action) => ipcRenderer.send(IPC.WINDOW_ACTION, action),
@@ -19,6 +20,18 @@ contextBridge.exposeInMainWorld("shellApi", {
   getSleepTimer: () => ipcRenderer.invoke(IPC.SLEEP_TIMER_GET),
   getYtmUrlState: () => ipcRenderer.invoke(IPC.YTM_URL_GET),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
+  getLyrics: (query) => ipcRenderer.invoke(IPC.LYRICS_GET, query),
+  findActiveLineIndex,
+  onVolumeState: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.VOLUME_STATE, handler);
+    return () => ipcRenderer.removeListener(IPC.VOLUME_STATE, handler);
+  },
+  onThemeAccentChanged: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.THEME_ACCENT_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.THEME_ACCENT_CHANGED, handler);
+  },
   onYtmUrlState: (cb) => {
     const handler = (_ev, st) => cb(st);
     ipcRenderer.on(IPC.YTM_URL_STATE, handler);

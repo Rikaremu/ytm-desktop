@@ -2,12 +2,7 @@
 
 const path = require("node:path");
 const { Tray, Menu, Notification, globalShortcut, nativeImage } = require("electron");
-
-const GLOBAL_HOTKEYS = [
-  { accelerator: "CommandOrControl+Alt+Space", cmd: { type: "PLAYPAUSE" } },
-  { accelerator: "CommandOrControl+Alt+Right", cmd: { type: "NEXT" } },
-  { accelerator: "CommandOrControl+Alt+Left", cmd: { type: "PREV" } },
-];
+const { normalizeHotkeys } = require("../shared/hotkeys-core");
 
 function createOsIntegration({
   app,
@@ -172,10 +167,17 @@ function createOsIntegration({
     registeredHotkeys = [];
   }
 
-  function applyGlobalShortcuts(enabled) {
+  function applyGlobalShortcuts(enabled, customKeys) {
     unregisterHotkeys();
     if (!enabled) return;
-    for (const { accelerator, cmd } of GLOBAL_HOTKEYS) {
+    const keys = normalizeHotkeys(customKeys);
+    const bindings = [
+      { accelerator: keys.playPause, cmd: { type: "PLAYPAUSE" } },
+      { accelerator: keys.next, cmd: { type: "NEXT" } },
+      { accelerator: keys.prev, cmd: { type: "PREV" } },
+    ];
+    for (const { accelerator, cmd } of bindings) {
+      if (!accelerator) continue;
       try {
         if (globalShortcut.register(accelerator, () => onPlayerCommand(cmd))) {
           registeredHotkeys.push(accelerator);
@@ -184,10 +186,13 @@ function createOsIntegration({
     }
   }
 
-  function applyLoginItem(startWithWindows) {
+  function applyLoginItem(startWithWindows, startMinimized = false) {
     try {
       if (!app.isPackaged) return;
-      app.setLoginItemSettings({ openAtLogin: Boolean(startWithWindows) });
+      app.setLoginItemSettings({
+        openAtLogin: Boolean(startWithWindows),
+        args: startWithWindows && startMinimized ? ["--hidden"] : [],
+      });
     } catch (_) {}
   }
 

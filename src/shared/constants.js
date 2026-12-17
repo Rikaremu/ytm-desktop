@@ -47,12 +47,27 @@ const IPC = Object.freeze({
   YTM_URL_STATE: "ytm:url-state",
   YTM_URL_GET: "ytm:url-get",
   YTM_VIDEO_UNAVAILABLE: "ytm:video-unavailable",
+  AUDIO_DEVICES_GET: "ytm:audio-devices-get",
+  AUDIO_DEVICES_LIST: "ytm:audio-devices-list",
+  VOLUME_STATE: "ytm:volume-state",
+  THEME_ACCENT_CHANGED: "ytm:theme-accent-changed",
+  LISTENBRAINZ_CONNECT: "ytm:listenbrainz-connect",
+  LISTENBRAINZ_DISCONNECT: "ytm:listenbrainz-disconnect",
+  COMPANION_API_STATUS: "ytm:companion-api-status",
+  COMPANION_API_GET: "ytm:companion-api-get",
+  PLAYLIST_IMPORT_PICK: "ytm:playlist-import-pick",
+  PLAYLIST_IMPORT_PARSE: "ytm:playlist-import-parse",
+  PLAYLIST_IMPORT_RESOLVE: "ytm:playlist-import-resolve",
+  PLAYLIST_IMPORT_CANCEL: "ytm:playlist-import-cancel",
+  PLAYLIST_IMPORT_PROGRESS: "ytm:playlist-import-progress",
+  PLAYLIST_IMPORT_OPEN: "ytm:playlist-import-open",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({
   github: "https://github.com/Rikaremu/ytm-desktop",
   coffee: "https://buymeacoffee.com/rikarem",
   lastfmApi: "https://www.last.fm/api/account/create",
+  listenbrainzToken: "https://listenbrainz.org/settings/",
 });
 
 const EQ_BANDS = Object.freeze([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
@@ -147,7 +162,18 @@ const THEME_PRESETS = Object.freeze({
       tp-yt-paper-slider #primaryProgress.tp-yt-paper-progress {
         background-color: #5b8cff !important;
       }
+      #progress-bar #sliderKnobInner,
+      tp-yt-paper-slider #sliderKnobInner {
+        background-color: #5b8cff !important;
+        border-color: #5b8cff !important;
+      }
     `,
+  },
+  dynamic: {
+    label: "Dynamic Album",
+    desc: "Adapts to album art",
+    accent: "#e066ff",
+    css: "",
   },
 });
 

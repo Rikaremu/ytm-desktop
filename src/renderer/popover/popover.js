@@ -1,6 +1,6 @@
 "use strict";
 
-const { EQ_BANDS, EQ_PRESETS, THEME_PRESETS, SPONSORBLOCK_CATEGORIES } =
+const { EQ_BANDS, EQ_PRESETS, THEME_PRESETS, SPONSORBLOCK_CATEGORIES, DEFAULT_HOTKEYS } =
   window.popoverApi.constants;
 
 const SB_LABELS = {
@@ -98,6 +98,16 @@ const chkFade = document.getElementById("chk-fade");
 const fadeRow = document.getElementById("fade-row");
 const rngFade = document.getElementById("rng-fade");
 const lblFade = document.getElementById("lbl-fade");
+const chkExpVol = document.getElementById("chk-exp-vol");
+const selVolStep = document.getElementById("sel-vol-step");
+const rngSpeed = document.getElementById("rng-speed");
+const lblSpeed = document.getElementById("lbl-speed");
+const btnSpeedReset = document.getElementById("btn-speed-reset");
+const chkPitch = document.getElementById("chk-pitch");
+const chkSkipDisliked = document.getElementById("chk-skip-disliked");
+const chkNoAutoplay = document.getElementById("chk-no-autoplay");
+const selAudioOut = document.getElementById("sel-audio-out");
+const btnRefreshAudio = document.getElementById("btn-refresh-audio");
 const sleepStatusLbl = document.getElementById("sleep-status-lbl");
 const btnSleepCancel = document.getElementById("btn-sleep-cancel");
 const sleepPresetBtns = document.querySelectorAll(".sleep-btn[data-sleep]");
@@ -107,10 +117,24 @@ const btnAbB = document.getElementById("btn-ab-b");
 const btnAbClear = document.getElementById("btn-ab-clear");
 const inpYtQuery = document.getElementById("inp-yt-query");
 const btnYtGo = document.getElementById("btn-yt-go");
+const btnImpPick = document.getElementById("btn-imp-pick");
+const btnImpResolve = document.getElementById("btn-imp-resolve");
+const btnImpCancel = document.getElementById("btn-imp-cancel");
+const btnImpOpen = document.getElementById("btn-imp-open");
+const impStatus = document.getElementById("imp-status");
+const impBarWrap = document.getElementById("imp-bar-wrap");
+const impBarFill = document.getElementById("imp-bar-fill");
+const chkMiniLyrics = document.getElementById("chk-mini-lyrics");
 const chkNotif = document.getElementById("chk-notif");
 const chkHotkeys = document.getElementById("chk-hotkeys");
+const hotkeysBox = document.getElementById("hotkeys-box");
+const inpHkPlay = document.getElementById("inp-hk-play");
+const inpHkPrev = document.getElementById("inp-hk-prev");
+const inpHkNext = document.getElementById("inp-hk-next");
+const btnHkReset = document.getElementById("btn-hk-reset");
 const chkTray = document.getElementById("chk-tray");
 const chkStartup = document.getElementById("chk-startup");
+const chkStartMin = document.getElementById("chk-start-min");
 const btnResetLogin = document.getElementById("btn-reset-login");
 
 const chkLfm = document.getElementById("chk-lfm");
@@ -125,6 +149,31 @@ const btnLfmComplete = document.getElementById("btn-lfm-complete");
 const btnLfmApiHelp = document.getElementById("btn-lfm-api-help");
 const btnLfmDisconnect = document.getElementById("btn-lfm-disconnect");
 const lfmMsg = document.getElementById("lfm-msg");
+
+const chkLb = document.getElementById("chk-lb");
+const lbDesc = document.getElementById("lb-desc");
+const lbSetup = document.getElementById("lb-setup");
+const lbConnected = document.getElementById("lb-connected");
+const lbUserLbl = document.getElementById("lb-user-lbl");
+const inpLbToken = document.getElementById("inp-lb-token");
+const btnLbConnect = document.getElementById("btn-lb-connect");
+const btnLbHelp = document.getElementById("btn-lb-help");
+const btnLbDisconnect = document.getElementById("btn-lb-disconnect");
+const lbMsg = document.getElementById("lb-msg");
+
+const chkObs = document.getElementById("chk-obs");
+const obsDesc = document.getElementById("obs-desc");
+const obsBox = document.getElementById("obs-box");
+const inpObsPort = document.getElementById("inp-obs-port");
+const btnObsPort = document.getElementById("btn-obs-port");
+const obsStatusLbl = document.getElementById("obs-status-lbl");
+const btnCopyObsOverlay = document.getElementById("btn-copy-obs-overlay");
+const btnCopyObsApi = document.getElementById("btn-copy-obs-api");
+
+let companionStatus = null;
+let audioDevices = [];
+let importedTracks = [];
+let importedQueueUrl = null;
 
 const emeBanner = document.getElementById("eme-banner");
 const btnEmeRecover = document.getElementById("btn-eme-recover");
@@ -368,10 +417,27 @@ function renderSettings() {
   rngFade.value = String(settings.fadeDurationSec || 3);
   lblFade.textContent = `${settings.fadeDurationSec || 3}s`;
 
+  chkExpVol.checked = Boolean(settings.exponentialVolume);
+  selVolStep.value = String(settings.volumeStep || 2);
+  const rate = Number(settings.playbackRate) || 1;
+  rngSpeed.value = String(rate);
+  lblSpeed.textContent = `${rate.toFixed(2)}×`;
+  chkPitch.checked = settings.preservesPitch !== false;
+  chkSkipDisliked.checked = Boolean(settings.skipDisliked);
+  chkNoAutoplay.checked = Boolean(settings.disableAutoplayOnLaunch);
+  renderAudioDevices();
+
+  chkMiniLyrics.checked = settings.miniPlayerLyrics !== false;
   chkNotif.checked = Boolean(settings.trackNotifications);
   chkHotkeys.checked = Boolean(settings.globalShortcuts);
+  hotkeysBox.classList.toggle("hidden", !settings.globalShortcuts);
+  const hk = settings.globalShortcutKeys || DEFAULT_HOTKEYS;
+  if (!inpHkPlay.classList.contains("recording")) inpHkPlay.value = formatAccelDisplay(hk.playPause);
+  if (!inpHkPrev.classList.contains("recording")) inpHkPrev.value = formatAccelDisplay(hk.prev);
+  if (!inpHkNext.classList.contains("recording")) inpHkNext.value = formatAccelDisplay(hk.next);
   chkTray.checked = Boolean(settings.closeToTray);
   chkStartup.checked = Boolean(settings.startWithWindows);
+  chkStartMin.checked = Boolean(settings.startMinimized);
 
   const lfm = settings.lastfm || {};
   const lfmAuthed = Boolean(lfm.sessionKey);
@@ -387,6 +453,27 @@ function renderSettings() {
     if (document.activeElement !== inpLfmKey) inpLfmKey.value = lfm.apiKey || "";
     if (document.activeElement !== inpLfmSecret) inpLfmSecret.value = lfm.apiSecret || "";
   }
+
+  const lb = settings.listenbrainz || {};
+  const lbAuthed = Boolean(lb.token && lb.username);
+  chkLb.checked = Boolean(lb.enabled && lbAuthed);
+  chkLb.disabled = !lbAuthed;
+  lbSetup.classList.toggle("hidden", lbAuthed);
+  lbConnected.classList.toggle("hidden", !lbAuthed);
+  if (lbAuthed) {
+    lbDesc.textContent = `Signed in as ${lb.username}`;
+    lbUserLbl.textContent = `Connected: ${lb.username}`;
+  } else {
+    lbDesc.textContent = "Open-source scrobbling with a single user token";
+  }
+
+  const obs = settings.companionApi || { enabled: false, port: 28454 };
+  chkObs.checked = Boolean(obs.enabled);
+  obsBox.classList.toggle("hidden", !obs.enabled);
+  if (document.activeElement !== inpObsPort) {
+    inpObsPort.value = String(obs.port || 28454);
+  }
+  renderCompanionStatus();
 
   chkEq.checked = Boolean(settings.eq.enabled);
   selEqPreset.value = settings.eq.preset || "flat";
@@ -449,10 +536,237 @@ rngFade.addEventListener("input", () => {
 rngFade.addEventListener("change", () => {
   savePatch({ fadeDurationSec: Number(rngFade.value) });
 });
+chkExpVol.addEventListener("change", () => savePatch({ exponentialVolume: chkExpVol.checked }));
+selVolStep.addEventListener("change", () => savePatch({ volumeStep: Number(selVolStep.value) }));
+rngSpeed.addEventListener("input", () => {
+  lblSpeed.textContent = `${Number(rngSpeed.value).toFixed(2)}×`;
+});
+rngSpeed.addEventListener("change", () => savePatch({ playbackRate: Number(rngSpeed.value) }));
+btnSpeedReset.addEventListener("click", () => savePatch({ playbackRate: 1 }));
+chkPitch.addEventListener("change", () => savePatch({ preservesPitch: chkPitch.checked }));
+chkSkipDisliked.addEventListener("change", () => savePatch({ skipDisliked: chkSkipDisliked.checked }));
+chkNoAutoplay.addEventListener("change", () => savePatch({ disableAutoplayOnLaunch: chkNoAutoplay.checked }));
+
+function renderAudioDevices() {
+  const savedId = (settings && settings.audioOutputDeviceId) || "";
+  selAudioOut.textContent = "";
+  const defOpt = document.createElement("option");
+  defOpt.value = "";
+  defOpt.textContent = "System Default";
+  selAudioOut.appendChild(defOpt);
+  let matched = savedId === "";
+  for (const dev of audioDevices) {
+    if (!dev || !dev.deviceId || dev.deviceId === "default") continue;
+    const opt = document.createElement("option");
+    opt.value = dev.deviceId;
+    opt.textContent = dev.label || dev.deviceId;
+    selAudioOut.appendChild(opt);
+    if (dev.deviceId === savedId) matched = true;
+  }
+  if (!matched && savedId) {
+    const fallback = document.createElement("option");
+    fallback.value = savedId;
+    fallback.textContent = "Saved Output (Disconnected)";
+    selAudioOut.appendChild(fallback);
+  }
+  selAudioOut.value = savedId;
+}
+
+selAudioOut.addEventListener("change", () => savePatch({ audioOutputDeviceId: selAudioOut.value }));
+btnRefreshAudio.addEventListener("click", () => {
+  window.popoverApi.getAudioDevices().catch(() => {});
+});
+
+chkMiniLyrics.addEventListener("change", () => savePatch({ miniPlayerLyrics: chkMiniLyrics.checked }));
 chkNotif.addEventListener("change", () => savePatch({ trackNotifications: chkNotif.checked }));
-chkHotkeys.addEventListener("change", () => savePatch({ globalShortcuts: chkHotkeys.checked }));
+chkHotkeys.addEventListener("change", () => {
+  hotkeysBox.classList.toggle("hidden", !chkHotkeys.checked);
+  savePatch({ globalShortcuts: chkHotkeys.checked });
+});
 chkTray.addEventListener("change", () => savePatch({ closeToTray: chkTray.checked }));
 chkStartup.addEventListener("change", () => savePatch({ startWithWindows: chkStartup.checked }));
+chkStartMin.addEventListener("change", () => savePatch({ startMinimized: chkStartMin.checked }));
+
+function formatAccelDisplay(acc) {
+  return String(acc || "").replace(/CommandOrControl/g, "Ctrl");
+}
+
+function keyEventToAccelerator(ev) {
+  const mods = [];
+  if (ev.ctrlKey || ev.metaKey) mods.push("CommandOrControl");
+  if (ev.altKey) mods.push("Alt");
+  if (ev.shiftKey) mods.push("Shift");
+  const k = ev.key;
+  if (["Control", "Alt", "Shift", "Meta"].includes(k)) return null;
+  let token = null;
+  if (k === " ") token = "Space";
+  else if (k === "ArrowLeft") token = "Left";
+  else if (k === "ArrowRight") token = "Right";
+  else if (k === "ArrowUp") token = "Up";
+  else if (k === "ArrowDown") token = "Down";
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(k)) token = k;
+  else if (/^[a-zA-Z0-9]$/.test(k)) token = k.toUpperCase();
+  if (!token || mods.length === 0) return null;
+  return [...mods, token].join("+");
+}
+
+function bindHotkeyRecorder(inputEl, fieldKey) {
+  inputEl.addEventListener("focus", () => {
+    inputEl.classList.add("recording");
+    inputEl.value = "Press combo…";
+  });
+  inputEl.addEventListener("blur", () => {
+    inputEl.classList.remove("recording");
+    const hk = (settings && settings.globalShortcutKeys) || DEFAULT_HOTKEYS;
+    inputEl.value = formatAccelDisplay(hk[fieldKey]);
+  });
+  inputEl.addEventListener("keydown", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.key === "Escape") {
+      inputEl.blur();
+      return;
+    }
+    const acc = keyEventToAccelerator(ev);
+    if (!acc) return;
+    inputEl.classList.remove("recording");
+    inputEl.value = formatAccelDisplay(acc);
+    inputEl.blur();
+    savePatch({ globalShortcutKeys: { [fieldKey]: acc } });
+  });
+}
+bindHotkeyRecorder(inpHkPlay, "playPause");
+bindHotkeyRecorder(inpHkPrev, "prev");
+bindHotkeyRecorder(inpHkNext, "next");
+btnHkReset.addEventListener("click", () => {
+  savePatch({ globalShortcutKeys: { ...DEFAULT_HOTKEYS } });
+});
+
+// Playlist importer
+function renderImportProgress(prog) {
+  if (!prog) return;
+  impStatus.classList.remove("hidden");
+  impBarWrap.classList.toggle("hidden", !prog.running);
+  btnImpCancel.classList.toggle("hidden", !prog.running);
+  btnImpResolve.classList.toggle("hidden", prog.running || importedTracks.length === 0);
+  importedQueueUrl = prog.queueUrl || null;
+  btnImpOpen.classList.toggle("hidden", prog.running || !importedQueueUrl);
+
+  const pct = prog.total > 0 ? Math.round((prog.done / prog.total) * 100) : 0;
+  impBarFill.style.width = `${pct}%`;
+  if (prog.running) {
+    impStatus.textContent = `Matching ${prog.done}/${prog.total} on YouTube Music (${prog.matched} found)…`;
+  } else if (prog.cancelled) {
+    impStatus.textContent = `Cancelled (${prog.matched}/${prog.done} matched).`;
+  } else if (prog.total > 0) {
+    impStatus.textContent = `Matched ${prog.matched}/${prog.total} tracks. Click Play Queue to open & save in YouTube.`;
+  }
+}
+
+btnImpPick.addEventListener("click", async () => {
+  const res = await window.popoverApi.pickPlaylistFile().catch(() => null);
+  if (!res || res.canceled) return;
+  impStatus.classList.remove("hidden");
+  if (!res.ok) {
+    impStatus.textContent = res.error || "Could not read playlist file.";
+    return;
+  }
+  importedTracks = Array.isArray(res.tracks) ? res.tracks : [];
+  importedQueueUrl = null;
+  btnImpOpen.classList.add("hidden");
+  impBarWrap.classList.add("hidden");
+  if (importedTracks.length === 0) {
+    impStatus.textContent = "No tracks found in that file.";
+    btnImpResolve.classList.add("hidden");
+    return;
+  }
+  const cappedNote = importedTracks.length > 50 ? " (matching first 50)" : "";
+  impStatus.textContent = `Loaded ${importedTracks.length} tracks from ${res.fileName}${cappedNote}.`;
+  btnImpResolve.classList.remove("hidden");
+});
+
+btnImpResolve.addEventListener("click", () => {
+  if (importedTracks.length === 0) return;
+  window.popoverApi.resolvePlaylist(importedTracks).catch(() => {});
+});
+btnImpCancel.addEventListener("click", () => window.popoverApi.cancelPlaylistResolve());
+btnImpOpen.addEventListener("click", () => {
+  if (importedQueueUrl) window.popoverApi.openPlaylistUrl(importedQueueUrl);
+});
+
+// ListenBrainz
+function showLbMessage(text) {
+  if (!text) {
+    lbMsg.classList.add("hidden");
+    lbMsg.textContent = "";
+    return;
+  }
+  lbMsg.textContent = text;
+  lbMsg.classList.remove("hidden");
+}
+chkLb.addEventListener("change", () => {
+  if (!settings) return;
+  savePatch({ listenbrainz: { enabled: chkLb.checked } });
+});
+btnLbHelp.addEventListener("click", () => window.popoverApi.openExternal("listenbrainzToken"));
+btnLbConnect.addEventListener("click", async () => {
+  showLbMessage("");
+  const res = await window.popoverApi.listenbrainzConnect(inpLbToken.value);
+  if (res && res.ok) {
+    inpLbToken.value = "";
+    if (res.settings) {
+      settings = res.settings;
+      renderSettings();
+    }
+  } else {
+    showLbMessage((res && res.error) || "Failed to connect ListenBrainz");
+  }
+});
+btnLbDisconnect.addEventListener("click", async () => {
+  const res = await window.popoverApi.listenbrainzDisconnect();
+  if (res && res.settings) {
+    settings = res.settings;
+    renderSettings();
+  }
+});
+
+// OBS / Local Companion API
+function renderCompanionStatus() {
+  if (!companionStatus) {
+    obsStatusLbl.textContent = "Local server stopped";
+    return;
+  }
+  if (companionStatus.error) {
+    obsStatusLbl.textContent = `Error: ${companionStatus.error}`;
+  } else if (companionStatus.running) {
+    obsStatusLbl.textContent = `Live on ${companionStatus.overlayUrl}`;
+  } else {
+    obsStatusLbl.textContent = "Local server stopped";
+  }
+}
+chkObs.addEventListener("change", () => {
+  obsBox.classList.toggle("hidden", !chkObs.checked);
+  savePatch({ companionApi: { enabled: chkObs.checked } });
+});
+btnObsPort.addEventListener("click", () => {
+  const port = Number(inpObsPort.value);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return;
+  savePatch({ companionApi: { port } });
+  btnObsPort.textContent = "Saved";
+  setTimeout(() => { btnObsPort.textContent = "Save Port"; }, 1200);
+});
+btnCopyObsOverlay.addEventListener("click", async () => {
+  const url = (companionStatus && companionStatus.overlayUrl) || `http://127.0.0.1:${inpObsPort.value || 28454}/overlay`;
+  await window.popoverApi.copyText(url);
+  btnCopyObsOverlay.textContent = "Copied!";
+  setTimeout(() => { btnCopyObsOverlay.textContent = "Copy OBS Overlay URL"; }, 1300);
+});
+btnCopyObsApi.addEventListener("click", async () => {
+  const url = (companionStatus && companionStatus.apiUrl) || `http://127.0.0.1:${inpObsPort.value || 28454}/api/now-playing`;
+  await window.popoverApi.copyText(url);
+  btnCopyObsApi.textContent = "Copied!";
+  setTimeout(() => { btnCopyObsApi.textContent = "Copy JSON URL"; }, 1300);
+});
 
 function fmtSleepRemaining(sec) {
   const m = Math.floor(sec / 60);
@@ -655,6 +969,17 @@ window.popoverApi.onEmeStatus((s) => {
 window.popoverApi.onUpdateStatus((u) => renderUpdateState(u, false));
 window.popoverApi.onSleepTimer(renderSleepTimer);
 window.popoverApi.onAbLoop(renderAbLoop);
+window.popoverApi.onAudioDevices((list) => {
+  if (Array.isArray(list)) {
+    audioDevices = list;
+    renderAudioDevices();
+  }
+});
+window.popoverApi.onCompanionApiStatus((st) => {
+  companionStatus = st || null;
+  renderCompanionStatus();
+});
+window.popoverApi.onPlaylistImportProgress(renderImportProgress);
 window.popoverApi.onCloudflaredProgress((p) => {
   if (!p) return;
   if (p.error) {
@@ -688,10 +1013,14 @@ Promise.all([
   window.popoverApi.getUpdateStatus(),
   window.popoverApi.getSleepTimer(),
   window.popoverApi.getAbLoop(),
+  window.popoverApi.getCompanionApiStatus(),
+  window.popoverApi.getAudioDevices(),
 ])
-  .then(([s, status, eme, update, sleep, abLoop]) => {
+  .then(([s, status, eme, update, sleep, abLoop, compSt, devs]) => {
     settings = s;
     bridgeStatus = status || bridgeStatus;
+    companionStatus = compSt || null;
+    if (Array.isArray(devs)) audioDevices = devs;
     emeBanner.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdateState(update, false);
     renderSleepTimer(sleep);

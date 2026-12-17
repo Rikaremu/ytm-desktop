@@ -10,7 +10,7 @@ All-in-one Windows desktop app for YouTube Music with Widevine DRM playback, bui
 - Skips non-music intros, outros, sponsors, and self-promo via SponsorBlock's k-anonymity 4-character SHA-256 prefix API, with a corner toast and an Undo button if a skip jumps too far.
 - Keeps long listening sessions playing with YouTube NonStop (refreshes YouTube's internal idle timestamp and auto-confirms "Video paused. Continue watching?" prompts) and restores community dislike counts on the player bar through Return YouTube Dislike.
 - Integrates Rika's companion bridge (`ytm_bridge.exe`) directly into the app so Discord Rich Presence works immediately with no browser extension or separate installer. Tracks stay synced even when minimized to the taskbar or Windows system tray, and Listen Along over Cloudflare Quick Tunnel (opt-in, off by default, with optional Room Password) downloads `cloudflared.exe` on demand the first time you turn it on.
-- Adds desktop controls and comforts: a docked **Synced Karaoke Lyrics** drawer powered by LRCLIB (click any line to seek), DRM-safe **Smooth Fade Transitions** between tracks, an **A–B Section Loop** (`Set A` / `Set B`), **Open Any YouTube Video or Search** (play niche YouTube uploads inside YTM or browse YouTube and jump straight into YTM with one click), a **Sleep Timer** (`15m`–`60m` or end of track), opt-in **Last.fm Scrobbling**, silent **Track Notifications**, optional **Global Hotkeys** (`Ctrl+Alt+Space/Left/Right`), Windows taskbar hover controls (Previous, Play/Pause, Next), an always-on-top `360×116` Mini-Player, a 4-tab settings popover, an opt-in DRM-aware 10-band graphic equalizer, theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue) plus Custom CSS, hardware media keys, minimize to system tray, Start with Windows, and automatic GitHub release updates (downloaded and SHA-256 verified in the background, installed with one click on **Restart & update**; click the version number in Settings to check manually).
+- Adds desktop controls and comforts: a docked **Synced Karaoke Lyrics** drawer powered by LRCLIB (click any line to seek), DRM-safe **Smooth Fade Transitions** between tracks, **Precise & Exponential Volume** (logarithmic low-end curve + scroll-wheel fine steps), **Playback Speed & Pitch Control** (`0.5×`–`2.0×` with optional pitch shift), **Skip Disliked Songs**, **Disable Autoplay on Launch**, **Audio Output Device Picker** (`setSinkId`), an **A–B Section Loop** (`Set A` / `Set B`), **Search & Sort Inside Playlists** (`Ctrl+F` filter bar), **Playlist Importer** (CSV / Exportify / M3U / text), **Open Any YouTube Video or Search** (play niche YouTube uploads inside YTM or jump straight in from YTM's search bar), a **Sleep Timer** (`15m`–`60m` or end of track), opt-in **Last.fm** & **ListenBrainz** scrobbling, an opt-in loopback-only **OBS Overlay & Local Companion API** (`127.0.0.1`), `ytmd://` **Deep Links**, silent **Track Notifications**, customizable **Global Hotkeys**, Windows taskbar hover controls (Previous, Play/Pause, Next), an always-on-top **Mini-Player** with optional live synced lyrics and scroll-wheel volume, a 4-tab settings popover, an opt-in DRM-aware 10-band graphic equalizer, theme presets (Default YTM, Pure OLED, Emerald Dark, Midnight Blue, and **Dynamic Album** artwork-adaptive colors) plus Custom CSS, hardware media keys, minimize to system tray, Start with Windows + Start Minimized to Tray, and automatic GitHub release updates (downloaded and SHA-256 verified in the background, installed with one click on **Restart & update**; click the version number in Settings to check manually).
 
 ## Security and privacy
 
@@ -83,26 +83,6 @@ ytm-desktop/
 
 ## Planned
 
-### Playback & Audio (DRM-Safe)
-- **Precise & Exponential Volume Control:** Smooth logarithmic volume curve (fixing YTM's loud low-end slider) plus 1–2% fine steps via mouse wheel and hotkeys.
-- **Playback Speed & Pitch Control:** Adjustable `0.5×`–`2.0×` playback rate with optional pitch preservation (`video.playbackRate`, no Web Audio conflict).
-- **Skip Disliked Songs:** Automatically skip previously disliked tracks when they appear in mixes, radio, or autoplay.
-- **Audio Output Device Picker:** Switch speakers, headphones, or virtual audio cables directly from Settings via Chromium's native `setSinkId`.
-- **Disable Autoplay on Launch:** Option to restore the last session paused instead of auto-playing immediately.
-
-### Playlists & Discovery
-- **Search & Sort Inside Playlists:** In-page filter bar to search tracks inside large playlists by title/artist and sort loaded entries without scrolling endlessly.
-- **Playlist Importer:** Migrate playlists from CSV / Exportify / public playlists into YouTube Music.
-
-### UI, Desktop & Integrations
-- **Dynamic Album Color Theme:** Optional theme mode that adapts titlebar and accent colors to the currently playing album art.
-- **Mini-Player Live Synced Lyrics & Scroll Volume:** Optional single-line live karaoke lyric strip and scroll-wheel volume inside the always-on-top Mini-Player.
-- **Start Minimized to Tray & Custom Global Hotkeys:** Boot silently into the system tray on Windows sign-in and customize global keybindings.
-- **ListenBrainz Scrobbling:** Open-source scrobbling alternative to Last.fm (single user token, no app registration required).
-- **OBS / Streamer Overlay & Local Companion API (Opt-In):** Localhost-only (`127.0.0.1`) now-playing endpoint and clean OBS Browser Source overlay for streamers and Stream Deck.
-- **Deep Links (`ytmd://`):** Open YouTube Music tracks and playlists directly inside the desktop app from external links.
-
-### Platform
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing

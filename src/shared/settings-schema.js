@@ -2,6 +2,10 @@
 
 const { EQ_BANDS, EQ_PRESETS, SPONSORBLOCK_CATEGORIES, THEME_PRESETS } = require("./constants");
 const { clampFadeSec } = require("./fade-core");
+const { clampVolumeStep } = require("./volume-core");
+const { clampPlaybackRate } = require("./speed-core");
+const { DEFAULT_COMPANION_PORT, clampCompanionPort } = require("./companion-api-core");
+const { DEFAULT_HOTKEYS, normalizeHotkeys } = require("./hotkeys-core");
 
 const VALID_THEMES = new Set(Object.keys(THEME_PRESETS));
 const VALID_SB_CATS = new Set(SPONSORBLOCK_CATEGORIES);
@@ -19,10 +23,20 @@ const DEFAULT_SETTINGS = Object.freeze({
   returnDislike: true,
   fadeTransitions: false,
   fadeDurationSec: 3,
+  exponentialVolume: false,
+  volumeStep: 2,
+  playbackRate: 1,
+  preservesPitch: true,
+  skipDisliked: false,
+  disableAutoplayOnLaunch: false,
+  audioOutputDeviceId: "",
+  miniPlayerLyrics: true,
   trackNotifications: false,
   globalShortcuts: false,
+  globalShortcutKeys: DEFAULT_HOTKEYS,
   closeToTray: true,
   startWithWindows: false,
+  startMinimized: false,
   theme: "default",
   customCss: "",
   eq: Object.freeze({
@@ -37,6 +51,15 @@ const DEFAULT_SETTINGS = Object.freeze({
     apiSecret: "",
     sessionKey: "",
     username: "",
+  }),
+  listenbrainz: Object.freeze({
+    enabled: false,
+    token: "",
+    username: "",
+  }),
+  companionApi: Object.freeze({
+    enabled: false,
+    port: DEFAULT_COMPANION_PORT,
   }),
 });
 
@@ -70,6 +93,23 @@ function normalizeLastFm(raw) {
   };
 }
 
+function normalizeListenBrainz(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: Boolean(src.enabled),
+    token: typeof src.token === "string" ? src.token.trim().slice(0, 128) : "",
+    username: typeof src.username === "string" ? src.username.trim().slice(0, 64) : "",
+  };
+}
+
+function normalizeCompanionApi(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: Boolean(src.enabled),
+    port: clampCompanionPort(src.port ?? DEFAULT_COMPANION_PORT),
+  };
+}
+
 function normalizeSettings(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
 
@@ -95,15 +135,32 @@ function normalizeSettings(raw) {
       src.returnDislike === undefined ? DEFAULT_SETTINGS.returnDislike : Boolean(src.returnDislike),
     fadeTransitions: Boolean(src.fadeTransitions),
     fadeDurationSec: clampFadeSec(src.fadeDurationSec ?? DEFAULT_SETTINGS.fadeDurationSec),
+    exponentialVolume: Boolean(src.exponentialVolume),
+    volumeStep: clampVolumeStep(src.volumeStep ?? DEFAULT_SETTINGS.volumeStep),
+    playbackRate: clampPlaybackRate(src.playbackRate ?? DEFAULT_SETTINGS.playbackRate),
+    preservesPitch:
+      src.preservesPitch === undefined ? DEFAULT_SETTINGS.preservesPitch : Boolean(src.preservesPitch),
+    skipDisliked: Boolean(src.skipDisliked),
+    disableAutoplayOnLaunch: Boolean(src.disableAutoplayOnLaunch),
+    audioOutputDeviceId:
+      typeof src.audioOutputDeviceId === "string" ? src.audioOutputDeviceId.trim().slice(0, 256) : "",
+    miniPlayerLyrics:
+      src.miniPlayerLyrics === undefined
+        ? DEFAULT_SETTINGS.miniPlayerLyrics
+        : Boolean(src.miniPlayerLyrics),
     trackNotifications: Boolean(src.trackNotifications),
     globalShortcuts: Boolean(src.globalShortcuts),
+    globalShortcutKeys: normalizeHotkeys(src.globalShortcutKeys),
     closeToTray:
       src.closeToTray === undefined ? DEFAULT_SETTINGS.closeToTray : Boolean(src.closeToTray),
     startWithWindows: Boolean(src.startWithWindows),
+    startMinimized: Boolean(src.startMinimized),
     theme: VALID_THEMES.has(rawTheme) ? rawTheme : "default",
     customCss: typeof src.customCss === "string" ? src.customCss.slice(0, 65536) : "",
     eq: normalizeEq(src.eq),
     lastfm: normalizeLastFm(src.lastfm),
+    listenbrainz: normalizeListenBrainz(src.listenbrainz),
+    companionApi: normalizeCompanionApi(src.companionApi),
   };
 }
 
@@ -117,6 +174,13 @@ function pickYtmSettings(settings) {
     returnDislike: s.returnDislike,
     fadeTransitions: s.fadeTransitions,
     fadeDurationSec: s.fadeDurationSec,
+    exponentialVolume: s.exponentialVolume,
+    volumeStep: s.volumeStep,
+    playbackRate: s.playbackRate,
+    preservesPitch: s.preservesPitch,
+    skipDisliked: s.skipDisliked,
+    disableAutoplayOnLaunch: s.disableAutoplayOnLaunch,
+    audioOutputDeviceId: s.audioOutputDeviceId,
     eq: { ...s.eq, bands: [...s.eq.bands] },
   };
 }

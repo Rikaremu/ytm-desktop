@@ -25,6 +25,12 @@
     "appId": "com.rikaremu.ytm-desktop",
     "productName": "YTM Desktop by Rika",
     "copyright": "Copyright (c) 2026 Rika (Rikaremu)",
+    "protocols": [
+      {
+        "name": "YTM Desktop by Rika",
+        "schemes": ["ytmd"]
+      }
+    ],
     "directories": {
       "output": "dist"
     },

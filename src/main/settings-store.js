@@ -34,6 +34,15 @@ function createSettingsStore(filePath) {
       ...safePatch,
       eq: safePatch.eq ? { ...state.eq, ...safePatch.eq } : state.eq,
       lastfm: safePatch.lastfm ? { ...state.lastfm, ...safePatch.lastfm } : state.lastfm,
+      listenbrainz: safePatch.listenbrainz
+        ? { ...state.listenbrainz, ...safePatch.listenbrainz }
+        : state.listenbrainz,
+      companionApi: safePatch.companionApi
+        ? { ...state.companionApi, ...safePatch.companionApi }
+        : state.companionApi,
+      globalShortcutKeys: safePatch.globalShortcutKeys
+        ? { ...state.globalShortcutKeys, ...safePatch.globalShortcutKeys }
+        : state.globalShortcutKeys,
     };
     state = normalizeSettings(merged);
     writeAtomicJson(filePath, state);

@@ -128,6 +128,60 @@
             <button id="btn-lfm-disconnect" class="btn btn-ghost">Disconnect</button>
           </div>
         </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">ListenBrainz Scrobbling</div>
+            <div class="row-desc" id="lb-desc">Open-source scrobbling with a single user token</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-lb">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="lb-setup" class="lfm-box">
+          <input id="inp-lb-token" class="text-input" type="password" maxlength="128" placeholder="ListenBrainz User Token">
+          <div class="btn-row">
+            <button id="btn-lb-connect" type="button" class="btn btn-red">Connect</button>
+            <button id="btn-lb-help" type="button" class="btn btn-ghost">Get Token</button>
+          </div>
+          <div id="lb-msg" class="lfm-msg hidden"></div>
+        </div>
+
+        <div id="lb-connected" class="lfm-box hidden">
+          <div class="status-line">
+            <span class="status-label" id="lb-user-lbl">Connected</span>
+            <button id="btn-lb-disconnect" type="button" class="btn btn-ghost">Disconnect</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">OBS Overlay &amp; Local API</div>
+            <div class="row-desc" id="obs-desc">Loopback-only (127.0.0.1) browser source &amp; JSON feed</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-obs">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="obs-box" class="lfm-box hidden">
+          <div class="tunnel-row">
+            <input id="inp-obs-port" class="text-input" type="number" min="1024" max="65535" value="28454" placeholder="Port">
+            <button id="btn-obs-port" type="button" class="btn btn-ghost">Save Port</button>
+          </div>
+          <div id="obs-status-lbl" class="row-desc">Starting…</div>
+          <div class="btn-row">
+            <button id="btn-copy-obs-overlay" type="button" class="btn btn-red">Copy OBS Overlay URL</button>
+            <button id="btn-copy-obs-api" type="button" class="btn btn-ghost">Copy JSON URL</button>
+          </div>
+        </div>
       </section>
 
       <!-- Playback, Adblock, SponsorBlock & System -->
@@ -195,6 +249,79 @@
           <span id="lbl-fade" class="db-val">3s</span>
         </div>
 
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Exponential &amp; Precise Volume</div>
+            <div class="row-desc">Smooth low-volume curve + scroll-wheel fine steps</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-exp-vol">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-vol-step">Scroll Step</label>
+          <select id="sel-vol-step" class="select-input">
+            <option value="1">1% (ultra-fine)</option>
+            <option value="2">2% (default)</option>
+            <option value="5">5% (fast)</option>
+          </select>
+        </div>
+
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Playback Speed &amp; Pitch</span>
+            <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Speed</span>
+            <input id="rng-speed" type="range" min="0.5" max="2" step="0.05" value="1">
+            <span id="lbl-speed" class="db-val">1.00×</span>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Preserve Pitch (turn off for slowed/nightcore pitch shift)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-pitch">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Skip Disliked Songs</div>
+            <div class="row-desc">Auto-skip tracks you previously disliked in mixes/radio</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-skip-disliked">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Disable Autoplay on Launch</div>
+            <div class="row-desc">Keep playback paused when the app first starts</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-no-autoplay">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Audio Output Device</div>
+          <div class="tunnel-row">
+            <select id="sel-audio-out" class="select-input">
+              <option value="">System Default</option>
+            </select>
+            <button id="btn-refresh-audio" type="button" class="btn btn-ghost">Refresh</button>
+          </div>
+        </div>
+
         <div class="divider"></div>
 
         <div class="sleep-box">
@@ -233,7 +360,31 @@
           </div>
         </div>
 
+        <div class="sleep-box">
+          <div class="row-title">Playlist Importer (CSV / Exportify / Text)</div>
+          <div class="row-desc">Import a Spotify/Exportify CSV, M3U, or Artist - Title list and open a matched queue</div>
+          <div class="btn-row">
+            <button id="btn-imp-pick" type="button" class="btn btn-ghost">Choose File…</button>
+            <button id="btn-imp-resolve" type="button" class="btn btn-red hidden">Match on YTM</button>
+            <button id="btn-imp-cancel" type="button" class="btn btn-ghost hidden">Cancel</button>
+            <button id="btn-imp-open" type="button" class="btn btn-red hidden">Play Queue</button>
+          </div>
+          <div id="imp-status" class="row-desc hidden"></div>
+          <div id="imp-bar-wrap" class="bar-bg hidden"><div id="imp-bar-fill" class="bar-fill"></div></div>
+        </div>
+
         <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Mini-Player Live Synced Lyrics</div>
+            <div class="row-desc">Show the active karaoke lyric line inside the Mini-Player</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-mini-lyrics">
+            <span class="slider"></span>
+          </label>
+        </div>
 
         <div class="row">
           <div class="row-text">
@@ -249,12 +400,26 @@
         <div class="row">
           <div class="row-text">
             <div class="row-title">Global Hotkeys</div>
-            <div class="row-desc">Ctrl+Alt+Space (Play/Pause), Left/Right (Prev/Next)</div>
+            <div class="row-desc">System-wide shortcuts (click a box below to customize)</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="chk-hotkeys">
             <span class="slider"></span>
           </label>
+        </div>
+
+        <div id="hotkeys-box" class="lfm-box hidden">
+          <div class="hk-grid">
+            <span class="small-label">Play / Pause</span>
+            <input id="inp-hk-play" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+            <span class="small-label">Previous</span>
+            <input id="inp-hk-prev" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+            <span class="small-label">Next</span>
+            <input id="inp-hk-next" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+          </div>
+          <div class="btn-row">
+            <button id="btn-hk-reset" type="button" class="btn btn-ghost">Reset Defaults</button>
+          </div>
         </div>
 
         <div class="row">
@@ -275,6 +440,17 @@
           </div>
           <label class="switch">
             <input type="checkbox" id="chk-startup">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Start Minimized to Tray</div>
+            <div class="row-desc">Boot silently in the background without opening the window</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-start-min">
             <span class="slider"></span>
           </label>
         </div>

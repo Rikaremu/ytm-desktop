@@ -8,6 +8,7 @@ const {
   THEME_PRESETS,
   SPONSORBLOCK_CATEGORIES,
 } = require("../shared/constants");
+const { DEFAULT_HOTKEYS } = require("../shared/hotkeys-core");
 const pkg = require("../../package.json");
 
 contextBridge.exposeInMainWorld("popoverApi", {
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
       ])
     ),
     SPONSORBLOCK_CATEGORIES,
+    DEFAULT_HOTKEYS,
   },
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.SETTINGS_UPDATE, patch),
@@ -39,10 +41,34 @@ contextBridge.exposeInMainWorld("popoverApi", {
   lastfmBeginAuth: (creds) => ipcRenderer.invoke(IPC.LASTFM_AUTH_BEGIN, creds),
   lastfmCompleteAuth: () => ipcRenderer.invoke(IPC.LASTFM_AUTH_COMPLETE),
   lastfmDisconnect: () => ipcRenderer.invoke(IPC.LASTFM_DISCONNECT),
+  listenbrainzConnect: (token) => ipcRenderer.invoke(IPC.LISTENBRAINZ_CONNECT, token),
+  listenbrainzDisconnect: () => ipcRenderer.invoke(IPC.LISTENBRAINZ_DISCONNECT),
+  getCompanionApiStatus: () => ipcRenderer.invoke(IPC.COMPANION_API_GET),
+  getAudioDevices: () => ipcRenderer.invoke(IPC.AUDIO_DEVICES_GET),
+  pickPlaylistFile: () => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_PICK),
+  parsePlaylistText: (text) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_PARSE, text),
+  resolvePlaylist: (tracks) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_RESOLVE, tracks),
+  cancelPlaylistResolve: () => ipcRenderer.send(IPC.PLAYLIST_IMPORT_CANCEL),
+  openPlaylistUrl: (url) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_OPEN, url),
   getAbLoop: () => ipcRenderer.invoke(IPC.AB_LOOP_GET),
   sendAbLoopCmd: (cmd) => ipcRenderer.send(IPC.AB_LOOP_CMD, cmd),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
+  onAudioDevices: (cb) => {
+    const handler = (_ev, list) => cb(list);
+    ipcRenderer.on(IPC.AUDIO_DEVICES_LIST, handler);
+    return () => ipcRenderer.removeListener(IPC.AUDIO_DEVICES_LIST, handler);
+  },
+  onCompanionApiStatus: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.COMPANION_API_STATUS, handler);
+    return () => ipcRenderer.removeListener(IPC.COMPANION_API_STATUS, handler);
+  },
+  onPlaylistImportProgress: (cb) => {
+    const handler = (_ev, prog) => cb(prog);
+    ipcRenderer.on(IPC.PLAYLIST_IMPORT_PROGRESS, handler);
+    return () => ipcRenderer.removeListener(IPC.PLAYLIST_IMPORT_PROGRESS, handler);
+  },
   onAbLoop: (cb) => {
     const handler = (_ev, st) => cb(st);
     ipcRenderer.on(IPC.AB_LOOP_STATE, handler);

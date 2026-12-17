@@ -7,9 +7,16 @@ const { findSkipSegment } = require("../shared/ad-pruner-core");
 const { shouldSendStateUpdate, cleanArtistName } = require("../shared/tracker-core");
 const { isContinueWatchingPrompt } = require("../shared/nonstop-core");
 const { computeFadeMultiplier } = require("../shared/fade-core");
+const {
+  applyVolumeCurve,
+  invertVolumeCurve,
+  stepLinearVolume,
+} = require("../shared/volume-core");
+const { clampPlaybackRate } = require("../shared/speed-core");
 const { normalizeAbLoop, shouldLoopBack } = require("../shared/ab-loop-core");
 const { formatCompactCount } = require("../shared/ryd-core");
 const { buildMainWorldScript } = require("./ytm-main-world");
+const { createPlaylistTools } = require("./ytm-playlist-tools");
 
 // Never inject tracker, ad-pruner, or EQ hooks onto Google Sign-In or non-YTM pages
 if (window.location.hostname !== "music.youtube.com") {
@@ -30,6 +37,13 @@ let currentSettings = {
   returnDislike: true,
   fadeTransitions: false,
   fadeDurationSec: 3,
+  exponentialVolume: false,
+  volumeStep: 2,
+  playbackRate: 1,
+  preservesPitch: true,
+  skipDisliked: false,
+  disableAutoplayOnLaunch: false,
+  audioOutputDeviceId: "",
   eq: { enabled: false, preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
 };
 
@@ -40,6 +54,8 @@ ipcRenderer
     if (s && typeof s === "object") {
       currentSettings = s;
       pushConfigToMainWorld();
+      applyPlaybackSpeed();
+      applyAudioOutputDevice();
       if (!currentSettings.sponsorBlock) {
         sbSegments = [];
         sbSkippedUuids.clear();
@@ -631,14 +647,172 @@ function hookVideo() {
   });
 }
 
-// DRM-safe Smooth Fade Transitions via native video.volume (never touches Web Audio)
+// DRM-safe Volume Curve + Smooth Fade Transitions via native video.volume (never touches Web Audio)
 let userBaseVolume = null;
 let lastAppliedFadeVol = null;
 let fadeInterval = null;
+let volToastHost = null;
+let volToastTimer = null;
+let lastAppliedSinkId = null;
+let lastSkippedDislikedId = null;
+let lastTrackChangedAt = 0;
+let lastObservedVideoIdForSkip = null;
+let userInteractedSinceLoad = false;
+let launchAutoplayHandled = false;
+const pageLoadedAt = Date.now();
+const playlistTools = createPlaylistTools();
 
 // A-B Section Loop (auto-clears when track changes)
 let abLoop = { a: null, b: null, active: false };
 let abLoopTrackKey = "";
+
+function applyPlaybackSpeed(video = getPrimaryVideo()) {
+  if (!video) return;
+  const targetRate = clampPlaybackRate(currentSettings.playbackRate);
+  if (Math.abs((video.playbackRate || 1) - targetRate) > 0.005) {
+    try {
+      video.playbackRate = targetRate;
+    } catch (_) {}
+  }
+  const preserve = currentSettings.preservesPitch !== false;
+  try {
+    if ("preservesPitch" in video && video.preservesPitch !== preserve) {
+      video.preservesPitch = preserve;
+    }
+    if ("webkitPreservesPitch" in video && video.webkitPreservesPitch !== preserve) {
+      video.webkitPreservesPitch = preserve;
+    }
+  } catch (_) {}
+}
+
+function applyAudioOutputDevice(video = getPrimaryVideo()) {
+  if (!video || typeof video.setSinkId !== "function") return;
+  const targetId = typeof currentSettings.audioOutputDeviceId === "string"
+    ? currentSettings.audioOutputDeviceId
+    : "";
+  if (video.sinkId === targetId && lastAppliedSinkId === targetId) return;
+  lastAppliedSinkId = targetId;
+  video.setSinkId(targetId).catch(() => {});
+}
+
+async function refreshAudioOutputDevices() {
+  try {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== "function") {
+      return;
+    }
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const outputs = all
+      .filter((d) => d && d.kind === "audiooutput" && d.deviceId)
+      .map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: d.label || (d.deviceId === "default" ? "System Default" : `Audio Output ${idx + 1}`),
+      }));
+    ipcRenderer.send(IPC.AUDIO_DEVICES_LIST, outputs);
+  } catch (_) {}
+}
+
+function showVolumeToast(percent) {
+  if (!document.body) return;
+  if (!volToastHost || !volToastHost.isConnected) {
+    volToastHost = document.createElement("div");
+    volToastHost.style.cssText =
+      "position:fixed;right:20px;bottom:86px;z-index:2147483646;pointer-events:none;";
+    const sh = volToastHost.attachShadow({ mode: "open" });
+    sh.innerHTML = `<div id="vt" style="padding:6px 12px;border-radius:8px;background:rgba(16,16,18,0.92);border:1px solid rgba(255,255,255,0.14);color:#fff;font:600 12px/1.2 -apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,0.45);font-variant-numeric:tabular-nums;"></div>`;
+    document.body.appendChild(volToastHost);
+  }
+  const el = volToastHost.shadowRoot && volToastHost.shadowRoot.getElementById("vt");
+  if (el) el.textContent = `Volume ${percent}%`;
+  volToastHost.style.display = "block";
+  if (volToastTimer) clearTimeout(volToastTimer);
+  volToastTimer = setTimeout(() => {
+    volToastTimer = null;
+    if (volToastHost) volToastHost.style.display = "none";
+  }, 1100);
+}
+
+function adjustVolumeBySteps(direction) {
+  const v = getPrimaryVideo();
+  if (!v) return;
+  if (userBaseVolume === null) {
+    userBaseVolume = invertVolumeCurve(v.volume, currentSettings.exponentialVolume);
+  }
+  const nextLinear = stepLinearVolume(userBaseVolume, direction, currentSettings.volumeStep);
+  userBaseVolume = nextLinear;
+  if (v.muted && nextLinear > 0) v.muted = false;
+
+  const mult = currentSettings.fadeTransitions
+    ? computeFadeMultiplier({
+        enabled: true,
+        currentTime: v.currentTime,
+        duration: v.duration,
+        fadeSec: currentSettings.fadeDurationSec,
+        isLive: detectIsLive(v),
+        paused: v.paused,
+      })
+    : 1;
+  const output = Math.max(
+    0,
+    Math.min(1, applyVolumeCurve(nextLinear, currentSettings.exponentialVolume) * mult)
+  );
+  lastAppliedFadeVol = output;
+  v.volume = output;
+
+  const slider = document.querySelector("#volume-slider");
+  if (slider && "value" in slider) {
+    try {
+      slider.value = Math.round(nextLinear * 100);
+    } catch (_) {}
+  }
+  const pct = Math.round(nextLinear * 100);
+  ipcRenderer.send(IPC.VOLUME_STATE, { percent: pct });
+  showVolumeToast(pct);
+}
+
+function checkSkipDisliked() {
+  if (!currentSettings.skipDisliked) return;
+  const vid = lastKnownVideoId || extractVideoIdFromUrl(window.location.href);
+  if (!vid) return;
+  if (vid !== lastObservedVideoIdForSkip) {
+    lastObservedVideoIdForSkip = vid;
+    lastTrackChangedAt = Date.now();
+    return;
+  }
+  if (vid === lastSkippedDislikedId) return;
+  if (Date.now() - lastTrackChangedAt < 900) return;
+  const v = getPrimaryVideo();
+  if (!v || v.paused || v.readyState === 0) return;
+
+  const likeRenderer = document.querySelector("ytmusic-player-bar ytmusic-like-button-renderer");
+  const isDisliked =
+    (likeRenderer && likeRenderer.getAttribute("like-status") === "DISLIKE") ||
+    Boolean(
+      document.querySelector(
+        'ytmusic-player-bar #button-shape-dislike button[aria-pressed="true"], ytmusic-player-bar tp-yt-paper-icon-button.dislike[aria-pressed="true"]'
+      )
+    );
+  if (isDisliked) {
+    lastSkippedDislikedId = vid;
+    const nextBtn = document.querySelector(".next-button, .ytp-next-button");
+    if (nextBtn) nextBtn.click();
+  }
+}
+
+function checkDisableAutoplayOnLaunch() {
+  if (!currentSettings.disableAutoplayOnLaunch || userInteractedSinceLoad || launchAutoplayHandled) {
+    return;
+  }
+  if (Date.now() - pageLoadedAt > 12000) {
+    launchAutoplayHandled = true;
+    return;
+  }
+  const v = getPrimaryVideo();
+  if (v && !v.paused && v.currentSrc && v.readyState > 0) {
+    v.pause();
+    launchAutoplayHandled = true;
+    setTimeout(() => sendUpdate(true), 200);
+  }
+}
 
 function emitAbLoop() {
   ipcRenderer.send(IPC.AB_LOOP_STATE, { ...abLoop });
@@ -668,42 +842,56 @@ function tickAbLoop() {
 function restoreFadeVolume() {
   const v = getPrimaryVideo();
   if (v && userBaseVolume !== null && lastAppliedFadeVol !== null) {
-    v.volume = Math.max(0, Math.min(1, userBaseVolume));
+    const output = applyVolumeCurve(userBaseVolume, currentSettings.exponentialVolume);
+    v.volume = Math.max(0, Math.min(1, output));
+    lastAppliedFadeVol = currentSettings.exponentialVolume ? output : null;
+  } else {
+    lastAppliedFadeVol = null;
   }
-  lastAppliedFadeVol = null;
 }
 
 function tickSmoothFade() {
-  if (!currentSettings.fadeTransitions) {
-    if (lastAppliedFadeVol !== null) restoreFadeVolume();
-    return;
-  }
   const v = getPrimaryVideo();
   if (!v || !v.currentSrc || v.muted) return;
 
-  // Detect user dragging the volume slider vs our own fade writes
+  const expOn = Boolean(currentSettings.exponentialVolume);
+  const fadeOn = Boolean(currentSettings.fadeTransitions);
+
+  if (!expOn && !fadeOn) {
+    if (lastAppliedFadeVol !== null) restoreFadeVolume();
+    return;
+  }
+
+  // Detect user dragging the volume slider vs our own writes
   if (
     userBaseVolume === null ||
     lastAppliedFadeVol === null ||
     Math.abs(v.volume - lastAppliedFadeVol) > 0.025
   ) {
-    if (v.volume > 0.06) userBaseVolume = v.volume;
+    if (v.volume > 0.04 || !fadeOn) {
+      userBaseVolume = v.volume;
+    }
   }
   if (userBaseVolume === null) userBaseVolume = v.volume;
 
-  const mult = computeFadeMultiplier({
-    enabled: true,
-    currentTime: v.currentTime,
-    duration: v.duration,
-    fadeSec: currentSettings.fadeDurationSec,
-    isLive: detectIsLive(v),
-    paused: v.paused,
-  });
+  const mult = fadeOn
+    ? computeFadeMultiplier({
+        enabled: true,
+        currentTime: v.currentTime,
+        duration: v.duration,
+        fadeSec: currentSettings.fadeDurationSec,
+        isLive: detectIsLive(v),
+        paused: v.paused,
+      })
+    : 1;
 
-  if (mult < 0.999) {
-    const target = Math.max(0, Math.min(1, userBaseVolume * mult));
-    lastAppliedFadeVol = target;
-    v.volume = target;
+  const baseOutput = applyVolumeCurve(userBaseVolume, expOn);
+  if (mult < 0.999 || expOn) {
+    const target = Math.max(0, Math.min(1, baseOutput * mult));
+    if (Math.abs(v.volume - target) > 0.002 || lastAppliedFadeVol === null) {
+      lastAppliedFadeVol = target;
+      v.volume = target;
+    }
   } else if (lastAppliedFadeVol !== null) {
     v.volume = Math.max(0, Math.min(1, userBaseVolume));
     lastAppliedFadeVol = null;
@@ -716,11 +904,14 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   const prevCats = JSON.stringify(currentSettings.sponsorBlockCategories || []);
   const prevRyd = currentSettings.returnDislike;
   const prevFade = currentSettings.fadeTransitions;
+  const prevExpVol = currentSettings.exponentialVolume;
   currentSettings = nextSettings;
   pushConfigToMainWorld();
-  if (prevFade && !currentSettings.fadeTransitions) {
+  if ((prevFade && !currentSettings.fadeTransitions) || (prevExpVol && !currentSettings.exponentialVolume)) {
     restoreFadeVolume();
   }
+  applyPlaybackSpeed();
+  applyAudioOutputDevice();
   if (!currentSettings.sponsorBlock) {
     sbSegments = [];
     sbSkippedUuids.clear();
@@ -742,8 +933,13 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   }
 });
 
+ipcRenderer.on(IPC.AUDIO_DEVICES_GET, () => {
+  refreshAudioOutputDevices();
+});
+
 ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
   if (!cmd || typeof cmd.type !== "string") return;
+  userInteractedSinceLoad = true;
   if (cmd.type === "PLAYPAUSE") {
     const v = getPrimaryVideo();
     if (v && v.currentSrc) {
@@ -771,6 +967,8 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
       v.currentTime = cmd.time;
     }
     setTimeout(() => sendUpdate(true), 120);
+  } else if (cmd.type === "VOLUME_DELTA") {
+    adjustVolumeBySteps(Number(cmd.delta) > 0 ? 1 : -1);
   } else if (cmd.type === "FORCE_SYNC") {
     sendUpdate(true);
   }
@@ -828,6 +1026,32 @@ function checkVideoUnavailable() {
 function startObservers() {
   pushConfigToMainWorld();
 
+  // Track genuine user interaction so Disable Autoplay on Launch never interferes afterwards
+  window.addEventListener("pointerdown", () => { userInteractedSinceLoad = true; }, { passive: true, capture: true });
+  window.addEventListener("keydown", (ev) => {
+    userInteractedSinceLoad = true;
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f") {
+      if (playlistTools.focusFilter()) {
+        ev.preventDefault();
+      }
+    }
+  }, { capture: true });
+
+  // Mouse-wheel fine volume control over player bar or album artwork
+  window.addEventListener("wheel", (ev) => {
+    const target = ev.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("ytmusic-player-bar, #volume-slider, #song-image, ytmusic-player #player")) {
+      ev.preventDefault();
+      adjustVolumeBySteps(ev.deltaY < 0 ? 1 : -1);
+    }
+  }, { passive: false, capture: true });
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
+    navigator.mediaDevices.addEventListener("devicechange", () => refreshAudioOutputDevices());
+  }
+  refreshAudioOutputDevices();
+
   let hookTimer = null;
   if (document.documentElement) {
     new MutationObserver(() => {
@@ -835,18 +1059,29 @@ function startObservers() {
       hookTimer = setTimeout(() => {
         hookTimer = null;
         hookVideo();
+        applyPlaybackSpeed();
+        applyAudioOutputDevice();
         dismissContinueWatchingIfPresent();
+        playlistTools.tick();
         if (currentSettings.returnDislike && rydVotes) renderDislikeBadge();
       }, 250);
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
   hookVideo();
+  applyPlaybackSpeed();
+  applyAudioOutputDevice();
+  playlistTools.tick();
   setInterval(() => {
     dismissContinueWatchingIfPresent();
     checkVideoUnavailable();
+    checkSkipDisliked();
+    applyPlaybackSpeed();
+    applyAudioOutputDevice();
+    playlistTools.tick();
     sendUpdate(false);
   }, 1500);
   fadeInterval = setInterval(() => {
+    checkDisableAutoplayOnLaunch();
     tickSmoothFade();
     tickAbLoop();
   }, 100);
@@ -864,7 +1099,9 @@ window.addEventListener("pagehide", () => {
   if (durTimer) { clearTimeout(durTimer); durTimer = null; }
   if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
   if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (volToastTimer) { clearTimeout(volToastTimer); volToastTimer = null; }
   if (fadeInterval) { clearInterval(fadeInterval); fadeInterval = null; }
+  playlistTools.destroy();
   restoreFadeVolume();
   if (lastSent && lastSent.type === "STATE") {
     lastSent = null;
