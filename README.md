@@ -83,8 +83,27 @@ ytm-desktop/
 
 ## Planned
 
-- Linux support (AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and MPRIS media controls).
-- Playlist importer (CSV / Exportify / public playlist migration into YouTube Music).
+### Playback & Audio (DRM-Safe)
+- **Precise & Exponential Volume Control:** Smooth logarithmic volume curve (fixing YTM's loud low-end slider) plus 1–2% fine steps via mouse wheel and hotkeys.
+- **Playback Speed & Pitch Control:** Adjustable `0.5×`–`2.0×` playback rate with optional pitch preservation (`video.playbackRate`, no Web Audio conflict).
+- **Skip Disliked Songs:** Automatically skip previously disliked tracks when they appear in mixes, radio, or autoplay.
+- **Audio Output Device Picker:** Switch speakers, headphones, or virtual audio cables directly from Settings via Chromium's native `setSinkId`.
+- **Disable Autoplay on Launch:** Option to restore the last session paused instead of auto-playing immediately.
+
+### Playlists & Discovery
+- **Search & Sort Inside Playlists:** In-page filter bar to search tracks inside large playlists by title/artist and sort loaded entries without scrolling endlessly.
+- **Playlist Importer:** Migrate playlists from CSV / Exportify / public playlists into YouTube Music.
+
+### UI, Desktop & Integrations
+- **Dynamic Album Color Theme:** Optional theme mode that adapts titlebar and accent colors to the currently playing album art.
+- **Mini-Player Live Synced Lyrics & Scroll Volume:** Optional single-line live karaoke lyric strip and scroll-wheel volume inside the always-on-top Mini-Player.
+- **Start Minimized to Tray & Custom Global Hotkeys:** Boot silently into the system tray on Windows sign-in and customize global keybindings.
+- **ListenBrainz Scrobbling:** Open-source scrobbling alternative to Last.fm (single user token, no app registration required).
+- **OBS / Streamer Overlay & Local Companion API (Opt-In):** Localhost-only (`127.0.0.1`) now-playing endpoint and clean OBS Browser Source overlay for streamers and Stream Deck.
+- **Deep Links (`ytmd://`):** Open YouTube Music tracks and playlists directly inside the desktop app from external links.
+
+### Platform
+- **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
 
