@@ -25,6 +25,11 @@ test("package.json pins CastLabs ECS +wvcus and disables rcedit VMP mutation", (
     pkg.build.extraResources.some((r) => r.from === "assets/icon.ico" && r.to === "icon.ico"),
     "Expected assets/icon.ico in extraResources for custom shortcut icons"
   );
+  const bridgeRes = pkg.build.extraResources.find((r) => r.from === "resources/bridge");
+  assert.ok(
+    bridgeRes && Array.isArray(bridgeRes.filter) && bridgeRes.filter.includes("_internal/**/*"),
+    "Expected _internal/**/* in bridge extraResources filter for onedir ytm_bridge runtime"
+  );
   assert.equal(
     pkg.build.electronDownload.mirror,
     "https://github.com/castlabs/electron-releases/releases/download/"
@@ -46,6 +51,7 @@ test("required assets, frozen bridge, and legal files exist", () => {
     "assets/thumbar/pause.png",
     "assets/thumbar/next.png",
     "resources/bridge/ytm_bridge.exe",
+    "resources/bridge/_internal",
     "resources/bridge/config.json",
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing ${rel}`);

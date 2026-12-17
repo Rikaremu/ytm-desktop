@@ -52,8 +52,43 @@
 
         <div class="row">
           <div class="row-text">
+            <div class="row-title">Session Timer</div>
+            <div class="row-desc">Show elapsed listening session time on Discord</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-rpc-timer">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Show When Paused</div>
+            <div class="row-desc">Keep Discord card visible with a ⏸ Paused badge</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-rpc-paused">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Search Lyrics Button</div>
+            <div class="row-desc">Add a Genius lyrics link on Discord when Listen Along is off</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-rpc-lyrics">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
             <div class="row-title">Listen Along Tunnel</div>
-            <div class="row-desc">Share synced room via Cloudflare Quick Tunnel</div>
+            <div class="row-desc">Share synced room with live reactions &amp; Up Next queue</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="chk-listen">
@@ -94,6 +129,25 @@
         <div id="pw-wrap" class="pw-wrap hidden">
           <input id="inp-pw" class="text-input" type="password" maxlength="64" placeholder="Enter room password">
           <button id="btn-save-pw" class="btn btn-ghost">Save</button>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Custom Cloudflare Tunnel</div>
+            <div class="row-desc">Use your own https:// domain &amp; permanent tunnel token</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ct">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="ct-wrap" class="lfm-box hidden">
+          <input id="inp-ct-url" class="text-input" type="url" maxlength="128" placeholder="https://music.yourdomain.com">
+          <div class="tunnel-row">
+            <input id="inp-ct-token" class="text-input" type="password" maxlength="1024" placeholder="Cloudflare Tunnel Token">
+            <button id="btn-save-ct" type="button" class="btn btn-ghost">Save</button>
+          </div>
         </div>
 
         <div class="divider"></div>

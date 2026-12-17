@@ -1,5 +1,28 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-17 (v1.2.0 — ytm-rpc v1.4.0 Onedir Bridge, Playback & Volume Controls, Playlist Tools & Importer, Dynamic Theme, ListenBrainz, OBS Overlay & Deep Links)
+
+### Bundled Companion Bridge (`ytm-rpc` v1.4.0 + Error 153 Fix)
+- **Onedir `ytm_bridge.exe` Runtime (`_internal/`):** Upgraded the bundled bridge to `ytm-rpc` v1.4.0 onedir (`--onedir --noupx`) with recursive staging & stale-file pruning in `%APPDATA%\ytm-desktop\bridge` for faster startup/reconnect and elimination of onefile Defender false positives.
+- **Discord Sidebar Song Title & Clickable Links:** Discord's member list now shows `"Listening to [Song Title]"` (`StatusDisplayType.DETAILS`), and clicking the track title or cover art on Discord opens the song directly.
+- **Customizable Discord Status Settings:** Added **Session Timer** (default on), **Show When Paused** (`⏸ Paused` badge), and **Search Lyrics Button** (Genius link when Listen Along is off) toggles in Social settings.
+- **Listen Along Live Reactions, Up Next Queue & Error 153 Fix:** Added live floating emoji reactions, a collapsible **Up Next** queue preview fed directly from YouTube Music's active queue, and `strict-origin-when-cross-origin` Referrer-Policy to fix YouTube IFrame Error 153.
+- **Custom Cloudflare Tunnel Support:** Added optional **Custom Cloudflare Tunnel** settings (`https://` custom domain + Cloudflare Tunnel token passed strictly via `TUNNEL_TOKEN` env var) for a permanent Listen Along URL.
+
+### Added (Desktop Features)
+- **Precise & Exponential Volume Control:** Opt-in logarithmic low-volume curve plus configurable `1%`/`2%`/`5%` scroll-wheel fine steps over the player bar, album artwork, and Mini-Player (100% DRM-safe).
+- **Playback Speed & Pitch Control:** Adjustable `0.5×`–`2.0×` playback rate with `1.0×` reset and **Preserve Pitch** toggle via native `video.playbackRate` / `video.preservesPitch`.
+- **Skip Disliked Songs & Disable Autoplay on Launch:** Opt-in toggles to auto-skip previously disliked tracks in mixes/radio and keep playback paused on startup.
+- **Audio Output Device Picker:** Switch speakers, headphones, or virtual audio cables from Playback settings via Chromium's native `setSinkId`.
+- **Search & Sort Inside Playlists:** Native-styled Shadow DOM toolbar (`Ctrl+F`) injected on playlist pages to filter loaded tracks by title/artist/album and sort reversibly by Original Order, Title, Artist, or Duration.
+- **Playlist Importer:** Import Spotify/Exportify CSV, M3U, or plain `Artist - Title` track lists, match tracks against YouTube Music with live progress & cancel, and open a playable queue in one click.
+- **Dynamic Album Color Theme:** New 5th theme preset that extracts vibrant dark-mode colors from the currently playing album artwork and adapts both YouTube Music and the app titlebar.
+- **Mini-Player Live Synced Lyrics & Scroll Volume:** Optional live karaoke lyric strip (`360×142`) and scroll-wheel volume overlay toast inside the floating Mini-Player.
+- **Start Minimized to Tray & Custom Global Hotkeys:** Boot silently into the system tray (`--hidden`) and customize system-wide Play/Pause, Previous, and Next shortcuts with a live keybind recorder.
+- **ListenBrainz Scrobbling:** Opt-in open-source scrobbling using a single user token (`playing_now` + official listen thresholds; token stripped from YTM renderer).
+- **OBS Overlay & Local Companion API (Opt-In):** Strictly loopback-only (`127.0.0.1`) HTTP server serving `/api/now-playing` JSON and a transparent `/overlay` Browser Source for OBS/Streamlabs/Stream Deck.
+- **Deep Links (`ytmd://`):** Registered `ytmd://` protocol supporting `ytmd://watch?v=`, `ytmd://play/`, `ytmd://playlist?list=`, `ytmd://search?q=`, and `ytmd://open?url=`.
+
 ## Date: 2026-12-16 (v1.1.1 — Shortened YouTube URL Fix, Search Bar Redirect & Unavailable-Video Fallback)
 
 ### Fixed

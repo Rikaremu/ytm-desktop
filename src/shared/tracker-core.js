@@ -3,6 +3,13 @@
 const SEEK_DRIFT_SEC = 3.5;
 const HEARTBEAT_MS = 16_000;
 
+function queueSig(list) {
+  if (!Array.isArray(list) || list.length === 0) return "";
+  return list
+    .map((x) => `${(x && x.title) || ""}|${(x && x.artist) || ""}|${(x && x.duration) || ""}`)
+    .join(";;");
+}
+
 function shouldSendStateUpdate(prev, next, nowMs = Date.now()) {
   if (!next || next.type !== "STATE") return false;
   if (!prev || prev.type !== "STATE") return true;
@@ -16,7 +23,8 @@ function shouldSendStateUpdate(prev, next, nowMs = Date.now()) {
     prev.paused !== next.paused ||
     prev.isLive !== next.isLive ||
     prev.playbackRate !== next.playbackRate ||
-    prev.explicitBehindLive !== next.explicitBehindLive
+    prev.explicitBehindLive !== next.explicitBehindLive ||
+    queueSig(prev.upNext) !== queueSig(next.upNext)
   ) {
     return true;
   }

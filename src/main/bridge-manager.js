@@ -6,7 +6,25 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 
 const MAX_FRAME_BYTES = 1_048_576; // 1 MB native messaging frame cap
-const VALID_TUNNEL_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+const CUSTOM_HOST_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function isValidTunnelUrl(raw) {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed.length > 128) return false;
+  try {
+    const u = new URL(trimmed);
+    const host = (u.hostname || "").toLowerCase();
+    if (u.protocol !== "https:" || !host || u.username || u.password) return false;
+    if ((u.pathname && u.pathname !== "/") || u.search || u.hash || u.port) return false;
+    if (!CUSTOM_HOST_RE.test(host)) return false;
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 function encodeNativeMessage(obj) {
   const body = Buffer.from(JSON.stringify(obj), "utf8");
@@ -80,19 +98,48 @@ function copyIfChanged(src, dst) {
   return true;
 }
 
+function syncDirectoryTree(srcDir, dstDir) {
+  fs.mkdirSync(dstDir, { recursive: true });
+  const srcEntries = fs.readdirSync(srcDir, { withFileTypes: true });
+  const expectedNames = new Set(srcEntries.map((e) => e.name));
+
+  for (const entry of srcEntries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const dstPath = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      syncDirectoryTree(srcPath, dstPath);
+    } else if (entry.isFile()) {
+      copyIfChanged(srcPath, dstPath);
+    }
+  }
+
+  // Prune stale files/dirs inside _internal after a bridge runtime upgrade
+  for (const existing of fs.readdirSync(dstDir, { withFileTypes: true })) {
+    if (!expectedNames.has(existing.name)) {
+      try {
+        fs.rmSync(path.join(dstDir, existing.name), { recursive: true, force: true });
+      } catch (_) {}
+    }
+  }
+}
+
 function stageBridgeFiles(sourceDir, targetDir) {
   fs.mkdirSync(targetDir, { recursive: true });
   const exePath = path.join(targetDir, "ytm_bridge.exe");
   const configPath = path.join(targetDir, "config.json");
   copyIfChanged(path.join(sourceDir, "ytm_bridge.exe"), exePath);
   copyIfChanged(path.join(sourceDir, "config.json"), configPath);
+  const srcInternal = path.join(sourceDir, "_internal");
+  if (fs.existsSync(srcInternal) && fs.statSync(srcInternal).isDirectory()) {
+    syncDirectoryTree(srcInternal, path.join(targetDir, "_internal"));
+  }
   return { exePath, configPath };
 }
 
 function readTunnelUrlFile(stageDir) {
   try {
     const raw = fs.readFileSync(path.join(stageDir, "tunnel_url.txt"), "utf8").trim();
-    return VALID_TUNNEL_RE.test(raw) ? raw : null;
+    return isValidTunnelUrl(raw) ? raw.replace(/\/+$/, "") : null;
   } catch (_) {
     return null;
   }
@@ -193,9 +240,21 @@ function createBridgeManager({
   function applySettingsToBridge(settings) {
     if (!settings) return;
     send({
+      type: "SET_RPC_SETTINGS",
+      showSessionTimer: settings.showSessionTimer !== false,
+      showPaused: Boolean(settings.showPaused),
+      showLyricsButton: Boolean(settings.showLyricsButton),
+    });
+    send({
       type: "SET_PASSWORD",
       enabled: Boolean(settings.roomPasswordEnabled),
       password: typeof settings.roomPassword === "string" ? settings.roomPassword : "",
+    });
+    send({
+      type: "SET_TUNNEL_CONFIG",
+      enabled: Boolean(settings.customTunnelEnabled),
+      url: typeof settings.customTunnelUrl === "string" ? settings.customTunnelUrl : "",
+      token: typeof settings.customTunnelToken === "string" ? settings.customTunnelToken : "",
     });
     if (settings.rpcEnabled && settings.listenAlong) {
       send({ type: "TUNNEL_ON" });
@@ -226,8 +285,8 @@ function createBridgeManager({
       status.version = msg.version || null;
       status.error = null;
       reconnectDelayMs = 2000;
-      if (typeof msg.tunnelUrl === "string" && VALID_TUNNEL_RE.test(msg.tunnelUrl)) {
-        status.tunnelUrl = msg.tunnelUrl;
+      if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
+        status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
       }
       emitStatus();
       if (lastSettings) applySettingsToBridge(lastSettings);
@@ -236,8 +295,8 @@ function createBridgeManager({
       }
     } else if (msg.type === "PONG") {
       status.connected = true;
-      if (typeof msg.tunnelUrl === "string" && VALID_TUNNEL_RE.test(msg.tunnelUrl)) {
-        status.tunnelUrl = msg.tunnelUrl;
+      if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
+        status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
         status.error = null;
         stopTunnelPoll();
       } else if (msg.tunnelUrl === "forwarded" && lastSettings && lastSettings.listenAlong) {
@@ -393,6 +452,7 @@ function createBridgeManager({
 
 module.exports = {
   MAX_FRAME_BYTES,
+  isValidTunnelUrl,
   encodeNativeMessage,
   createFrameDecoder,
   stageBridgeFiles,

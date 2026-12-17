@@ -1,6 +1,6 @@
 {
   "name": "ytm-desktop",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "YTM Desktop by Rika — All-in-One Windows desktop wrapper for YouTube Music",
   "author": "Rika <55464905+Rikaremu@users.noreply.github.com>",
   "license": "GPL-3.0-or-later",
@@ -47,7 +47,8 @@
         "to": "bridge",
         "filter": [
           "ytm_bridge.exe",
-          "config.json"
+          "config.json",
+          "_internal/**/*"
         ]
       },
       {

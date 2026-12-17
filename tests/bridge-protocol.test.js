@@ -9,6 +9,7 @@ const { spawn } = require("node:child_process");
 
 const {
   MAX_FRAME_BYTES,
+  isValidTunnelUrl,
   encodeNativeMessage,
   createFrameDecoder,
   stageBridgeFiles,
@@ -455,6 +456,36 @@ test("bridge retries TUNNEL_ON automatically after an offline boot failure and o
     assert.equal(mgr.getStatus().error, null);
   } finally {
     await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("stageBridgeFiles syncs onedir _internal tree, prunes stale files, and supports v1.4.0 custom tunnel + RPC settings", async () => {
+  assert.equal(isValidTunnelUrl("https://cool-cat.trycloudflare.com"), true);
+  assert.equal(isValidTunnelUrl("https://music.example.com"), true);
+  assert.equal(isValidTunnelUrl("http://music.example.com"), false);
+  assert.equal(isValidTunnelUrl("https://localhost"), false);
+  assert.equal(isValidTunnelUrl("https://music.example.com/path"), false);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-onedir-"));
+  const src = path.join(root, "src");
+  const dst = path.join(root, "dst");
+  fs.mkdirSync(path.join(src, "_internal", "sub"), { recursive: true });
+  fs.mkdirSync(path.join(dst, "_internal"), { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "EXE_140");
+  fs.writeFileSync(path.join(src, "config.json"), '{"sync_port":28453}');
+  fs.writeFileSync(path.join(src, "_internal", "python314.dll"), "DLL_V1");
+  fs.writeFileSync(path.join(src, "_internal", "sub", "mod.pyd"), "MOD_V1");
+  fs.writeFileSync(path.join(dst, "_internal", "stale.dll"), "OLD");
+  fs.writeFileSync(path.join(dst, "cloudflared.exe"), "KEEP_CF");
+
+  try {
+    stageBridgeFiles(src, dst);
+    assert.equal(fs.readFileSync(path.join(dst, "_internal", "python314.dll"), "utf8"), "DLL_V1");
+    assert.equal(fs.readFileSync(path.join(dst, "_internal", "sub", "mod.pyd"), "utf8"), "MOD_V1");
+    assert.equal(fs.existsSync(path.join(dst, "_internal", "stale.dll")), false);
+    assert.equal(fs.readFileSync(path.join(dst, "cloudflared.exe"), "utf8"), "KEEP_CF");
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

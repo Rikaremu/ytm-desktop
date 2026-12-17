@@ -75,6 +75,9 @@ const btnLinkCoffee = document.getElementById("btn-link-coffee");
 const bridgeBadge = document.getElementById("bridge-badge");
 const bridgeSub = document.getElementById("bridge-sub");
 const chkRpc = document.getElementById("chk-rpc");
+const chkRpcTimer = document.getElementById("chk-rpc-timer");
+const chkRpcPaused = document.getElementById("chk-rpc-paused");
+const chkRpcLyrics = document.getElementById("chk-rpc-lyrics");
 const chkListen = document.getElementById("chk-listen");
 const cfProgressBox = document.getElementById("cf-progress-box");
 const cfProgressLabel = document.getElementById("cf-progress-label");
@@ -88,6 +91,11 @@ const chkPw = document.getElementById("chk-pw");
 const pwWrap = document.getElementById("pw-wrap");
 const inpPw = document.getElementById("inp-pw");
 const btnSavePw = document.getElementById("btn-save-pw");
+const chkCt = document.getElementById("chk-ct");
+const ctWrap = document.getElementById("ct-wrap");
+const inpCtUrl = document.getElementById("inp-ct-url");
+const inpCtToken = document.getElementById("inp-ct-token");
+const btnSaveCt = document.getElementById("btn-save-ct");
 
 const chkAdblock = document.getElementById("chk-adblock");
 const chkSb = document.getElementById("chk-sb");
@@ -395,11 +403,22 @@ function renderBridge() {
 function renderSettings() {
   if (!settings) return;
   chkRpc.checked = Boolean(settings.rpcEnabled);
+  chkRpcTimer.checked = settings.showSessionTimer !== false;
+  chkRpcPaused.checked = Boolean(settings.showPaused);
+  chkRpcLyrics.checked = Boolean(settings.showLyricsButton);
   chkListen.checked = Boolean(settings.listenAlong);
   chkPw.checked = Boolean(settings.roomPasswordEnabled);
   pwWrap.classList.toggle("hidden", !settings.roomPasswordEnabled);
   if (document.activeElement !== inpPw) {
     inpPw.value = settings.roomPassword || "";
+  }
+  chkCt.checked = Boolean(settings.customTunnelEnabled);
+  ctWrap.classList.toggle("hidden", !settings.customTunnelEnabled);
+  if (document.activeElement !== inpCtUrl) {
+    inpCtUrl.value = settings.customTunnelUrl || "";
+  }
+  if (document.activeElement !== inpCtToken) {
+    inpCtToken.value = settings.customTunnelToken || "";
   }
 
   chkAdblock.checked = Boolean(settings.adblock);
@@ -498,6 +517,9 @@ function renderSettings() {
 
 // Event bindings
 chkRpc.addEventListener("change", () => savePatch({ rpcEnabled: chkRpc.checked }));
+chkRpcTimer.addEventListener("change", () => savePatch({ showSessionTimer: chkRpcTimer.checked }));
+chkRpcPaused.addEventListener("change", () => savePatch({ showPaused: chkRpcPaused.checked }));
+chkRpcLyrics.addEventListener("change", () => savePatch({ showLyricsButton: chkRpcLyrics.checked }));
 chkListen.addEventListener("change", () => savePatch({ listenAlong: chkListen.checked }));
 chkPw.addEventListener("change", () => {
   pwWrap.classList.toggle("hidden", !chkPw.checked);
@@ -513,6 +535,30 @@ inpPw.addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") {
     ev.preventDefault();
     saveRoomPassword();
+  }
+});
+chkCt.addEventListener("change", () => {
+  ctWrap.classList.toggle("hidden", !chkCt.checked);
+  savePatch({
+    customTunnelEnabled: chkCt.checked,
+    customTunnelUrl: inpCtUrl.value,
+    customTunnelToken: inpCtToken.value,
+  });
+});
+function saveCustomTunnel() {
+  savePatch({
+    customTunnelEnabled: chkCt.checked,
+    customTunnelUrl: inpCtUrl.value,
+    customTunnelToken: inpCtToken.value,
+  });
+  btnSaveCt.textContent = "Saved";
+  setTimeout(() => { btnSaveCt.textContent = "Save"; }, 1200);
+}
+btnSaveCt.addEventListener("click", saveCustomTunnel);
+inpCtToken.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    saveCustomTunnel();
   }
 });
 btnCopyTunnel.addEventListener("click", async () => {

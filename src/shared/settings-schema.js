@@ -13,9 +13,15 @@ const VALID_EQ_PRESETS = new Set([...Object.keys(EQ_PRESETS), "custom"]);
 
 const DEFAULT_SETTINGS = Object.freeze({
   rpcEnabled: true,
+  showSessionTimer: true,
+  showPaused: false,
+  showLyricsButton: false,
   listenAlong: false,
   roomPasswordEnabled: false,
   roomPassword: "",
+  customTunnelEnabled: false,
+  customTunnelUrl: "",
+  customTunnelToken: "",
   adblock: true,
   sponsorBlock: true,
   sponsorBlockCategories: [...SPONSORBLOCK_CATEGORIES],
@@ -123,9 +129,20 @@ function normalizeSettings(raw) {
 
   return {
     rpcEnabled: src.rpcEnabled === undefined ? DEFAULT_SETTINGS.rpcEnabled : Boolean(src.rpcEnabled),
+    showSessionTimer:
+      src.showSessionTimer === undefined
+        ? DEFAULT_SETTINGS.showSessionTimer
+        : Boolean(src.showSessionTimer),
+    showPaused: Boolean(src.showPaused),
+    showLyricsButton: Boolean(src.showLyricsButton),
     listenAlong: Boolean(src.listenAlong),
     roomPasswordEnabled: Boolean(src.roomPasswordEnabled),
     roomPassword: typeof src.roomPassword === "string" ? src.roomPassword.slice(0, 64) : "",
+    customTunnelEnabled: Boolean(src.customTunnelEnabled),
+    customTunnelUrl:
+      typeof src.customTunnelUrl === "string" ? src.customTunnelUrl.trim().slice(0, 128) : "",
+    customTunnelToken:
+      typeof src.customTunnelToken === "string" ? src.customTunnelToken.trim().slice(0, 1024) : "",
     adblock: src.adblock === undefined ? DEFAULT_SETTINGS.adblock : Boolean(src.adblock),
     sponsorBlock:
       src.sponsorBlock === undefined ? DEFAULT_SETTINGS.sponsorBlock : Boolean(src.sponsorBlock),
@@ -189,9 +206,15 @@ function didBridgeSettingsChange(prev, next) {
   if (!prev || !next) return true;
   return (
     Boolean(prev.rpcEnabled) !== Boolean(next.rpcEnabled) ||
+    Boolean(prev.showSessionTimer) !== Boolean(next.showSessionTimer) ||
+    Boolean(prev.showPaused) !== Boolean(next.showPaused) ||
+    Boolean(prev.showLyricsButton) !== Boolean(next.showLyricsButton) ||
     Boolean(prev.listenAlong) !== Boolean(next.listenAlong) ||
     Boolean(prev.roomPasswordEnabled) !== Boolean(next.roomPasswordEnabled) ||
-    String(prev.roomPassword || "") !== String(next.roomPassword || "")
+    String(prev.roomPassword || "") !== String(next.roomPassword || "") ||
+    Boolean(prev.customTunnelEnabled) !== Boolean(next.customTunnelEnabled) ||
+    String(prev.customTunnelUrl || "") !== String(next.customTunnelUrl || "") ||
+    String(prev.customTunnelToken || "") !== String(next.customTunnelToken || "")
   );
 }
 

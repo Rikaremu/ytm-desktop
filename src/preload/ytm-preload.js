@@ -233,6 +233,33 @@ function isHostAdShowing() {
   );
 }
 
+function getUpNextQueue(currentTitle) {
+  const items = [];
+  try {
+    const nodes = Array.from(document.querySelectorAll("ytmusic-player-queue-item"));
+    if (!nodes.length) return items;
+    let startIdx = nodes.findIndex((n) => n.hasAttribute("selected"));
+    if (startIdx < 0 && currentTitle) {
+      startIdx = nodes.findIndex((n) => {
+        const t = n.querySelector(".song-title");
+        return t && (t.textContent || "").trim() === currentTitle;
+      });
+    }
+    const slice = startIdx >= 0 ? nodes.slice(startIdx + 1, startIdx + 7) : [];
+    for (const n of slice) {
+      const titleEl = n.querySelector(".song-title");
+      const artistEl = n.querySelector(".byline");
+      const durEl = n.querySelector(".duration");
+      const t = ((titleEl && titleEl.textContent) || "").trim().slice(0, 100);
+      if (!t) continue;
+      const a = cleanArtistName((artistEl && artistEl.textContent) || "").slice(0, 80);
+      const d = ((durEl && durEl.textContent) || "").trim().slice(0, 16);
+      items.push({ title: t, artist: a, duration: d });
+    }
+  } catch (_) {}
+  return items;
+}
+
 function getState() {
   if (isHostAdShowing()) return { type: "AD_PLAYING" };
 
@@ -303,6 +330,7 @@ function getState() {
     source: "ytmusic",
     videoId,
     songUrl: cleanSongUrl(videoId),
+    upNext: getUpNextQueue(title),
     timestamp: Date.now(),
   };
 }
