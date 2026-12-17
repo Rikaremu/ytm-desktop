@@ -61,6 +61,7 @@ let settings = { rpcEnabled: true, listenAlong: false, miniPlayerLyrics: true };
 let miniModeActive = false;
 let miniSyncedLines = [];
 let miniLyricsKey = "";
+let miniLyricsState = "idle"; // idle | loading | synced | plain | instrumental | none
 let miniVolToastTimer = null;
 
 function renderRpcBadge() {
@@ -138,6 +139,22 @@ function renderMiniLyricLine() {
     miniLyric.textContent = "♪ Scroll anywhere to adjust volume";
     return;
   }
+  if (latestState.isLive) {
+    miniLyric.textContent = "♪ Live stream";
+    return;
+  }
+  if (miniLyricsState === "loading") {
+    miniLyric.textContent = "♪ Loading lyrics…";
+    return;
+  }
+  if (miniLyricsState === "instrumental") {
+    miniLyric.textContent = "♪ Instrumental";
+    return;
+  }
+  if (miniLyricsState === "plain") {
+    miniLyric.textContent = "♪ Unsynced lyrics (open Lyrics drawer)";
+    return;
+  }
   if (!miniSyncedLines || miniSyncedLines.length === 0) {
     miniLyric.textContent = "♪ No synced lyrics for this track";
     return;
@@ -155,14 +172,28 @@ async function maybeFetchMiniLyrics() {
   if (!latestState || !latestState.title) {
     miniSyncedLines = [];
     miniLyricsKey = "";
+    miniLyricsState = "idle";
     renderMiniLyricLine();
     return;
   }
-  const key = `${latestState.videoId || ""}::${latestState.title}::${latestState.artist || ""}`;
+  if (latestState.isLive) {
+    miniSyncedLines = [];
+    miniLyricsKey = "";
+    miniLyricsState = "none";
+    renderMiniLyricLine();
+    return;
+  }
+  const durBucket = latestState.duration > 0 ? Math.round(latestState.duration) : 0;
+  const baseKey = `${latestState.videoId || ""}::${latestState.title}::${latestState.artist || ""}`;
+  const key = `${baseKey}::${durBucket}`;
+  // Skip if we already have this exact key, or already found synced lyrics for this track
   if (key === miniLyricsKey) return;
+  if (miniLyricsState === "synced" && miniLyricsKey.startsWith(`${baseKey}::`)) return;
+
   miniLyricsKey = key;
   miniSyncedLines = [];
-  miniLyric.textContent = "♪ Loading lyrics…";
+  miniLyricsState = "loading";
+  renderMiniLyricLine();
   try {
     const res = await window.shellApi.getLyrics({
       title: latestState.title,
@@ -170,16 +201,23 @@ async function maybeFetchMiniLyrics() {
       duration: latestState.duration,
     });
     if (key !== miniLyricsKey) return;
-    if (res && res.status === "synced" && Array.isArray(res.synced)) {
-      miniSyncedLines = res.synced;
-    } else if (res && res.status === "instrumental") {
-      miniSyncedLines = [{ time: 0, text: "Instrumental" }];
+    if (res && res.found && res.instrumental) {
+      miniSyncedLines = [];
+      miniLyricsState = "instrumental";
+    } else if (res && res.found && res.synced && Array.isArray(res.lines) && res.lines.length > 0) {
+      miniSyncedLines = res.lines;
+      miniLyricsState = "synced";
+    } else if (res && res.found && res.plain) {
+      miniSyncedLines = [];
+      miniLyricsState = "plain";
     } else {
       miniSyncedLines = [];
+      miniLyricsState = "none";
     }
   } catch (_) {
     if (key !== miniLyricsKey) return;
     miniSyncedLines = [];
+    miniLyricsState = "none";
   }
   renderMiniLyricLine();
 }
@@ -386,4 +424,4 @@ Promise.all([
   })
   .catch(() => {});
 
-setInterval(updateProgressBar, 500);
+setInterval(updateProgressBar, 200);

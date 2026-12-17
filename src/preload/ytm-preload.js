@@ -681,7 +681,6 @@ let lastAppliedFadeVol = null;
 let fadeInterval = null;
 let volToastHost = null;
 let volToastTimer = null;
-let lastAppliedSinkId = null;
 let lastSkippedDislikedId = null;
 let lastTrackChangedAt = 0;
 let lastObservedVideoIdForSkip = null;
@@ -697,12 +696,15 @@ let abLoopTrackKey = "";
 function applyPlaybackSpeed(video = getPrimaryVideo()) {
   if (!video) return;
   const targetRate = clampPlaybackRate(currentSettings.playbackRate);
+  const preserve = currentSettings.preservesPitch !== false;
+  // Never touch video playbackRate/preservesPitch when at defaults unless previously modified
+  if (targetRate === 1 && preserve && !video.__ytmSpeedTouched) return;
+  video.__ytmSpeedTouched = targetRate !== 1 || !preserve;
   if (Math.abs((video.playbackRate || 1) - targetRate) > 0.005) {
     try {
       video.playbackRate = targetRate;
     } catch (_) {}
   }
-  const preserve = currentSettings.preservesPitch !== false;
   try {
     if ("preservesPitch" in video && video.preservesPitch !== preserve) {
       video.preservesPitch = preserve;
@@ -718,8 +720,10 @@ function applyAudioOutputDevice(video = getPrimaryVideo()) {
   const targetId = typeof currentSettings.audioOutputDeviceId === "string"
     ? currentSettings.audioOutputDeviceId
     : "";
-  if (video.sinkId === targetId && lastAppliedSinkId === targetId) return;
-  lastAppliedSinkId = targetId;
+  const prevApplied = typeof video.__ytmAppliedSinkId === "string" ? video.__ytmAppliedSinkId : "";
+  // Never call setSinkId("") on a default-sink video (can destabilize active Widevine/MSE playback)
+  if (targetId === prevApplied) return;
+  video.__ytmAppliedSinkId = targetId;
   video.setSinkId(targetId).catch(() => {});
 }
 
@@ -933,13 +937,16 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   const prevRyd = currentSettings.returnDislike;
   const prevFade = currentSettings.fadeTransitions;
   const prevExpVol = currentSettings.exponentialVolume;
+  const prevSink = currentSettings.audioOutputDeviceId;
   currentSettings = nextSettings;
   pushConfigToMainWorld();
   if ((prevFade && !currentSettings.fadeTransitions) || (prevExpVol && !currentSettings.exponentialVolume)) {
     restoreFadeVolume();
   }
   applyPlaybackSpeed();
-  applyAudioOutputDevice();
+  if (currentSettings.audioOutputDeviceId !== prevSink) {
+    applyAudioOutputDevice();
+  }
   if (!currentSettings.sponsorBlock) {
     sbSegments = [];
     sbSkippedUuids.clear();
@@ -1088,7 +1095,7 @@ function startObservers() {
         hookTimer = null;
         hookVideo();
         applyPlaybackSpeed();
-        applyAudioOutputDevice();
+        if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
         dismissContinueWatchingIfPresent();
         playlistTools.tick();
         if (currentSettings.returnDislike && rydVotes) renderDislikeBadge();
@@ -1097,14 +1104,13 @@ function startObservers() {
   }
   hookVideo();
   applyPlaybackSpeed();
-  applyAudioOutputDevice();
+  if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
   playlistTools.tick();
   setInterval(() => {
     dismissContinueWatchingIfPresent();
     checkVideoUnavailable();
     checkSkipDisliked();
     applyPlaybackSpeed();
-    applyAudioOutputDevice();
     playlistTools.tick();
     sendUpdate(false);
   }, 1500);

@@ -285,4 +285,7 @@ test("all getElementById references in popover.js and shell.js exist in their HT
     const missing = ids.filter((id) => !html.includes(`id="${id}"`));
     assert.deepEqual(missing, [], `Missing DOM IDs in ${htmlRel}`);
   }
+  const shellJs = fs.readFileSync(path.join(root, "src/renderer/shell/shell.js"), "utf8");
+  assert.ok(shellJs.includes("res.found && res.synced && Array.isArray(res.lines)"), "Mini-player must match lyricsClient response shape");
+  assert.ok(!shellJs.includes('res.status === "synced"'), "Mini-player must not check nonexistent res.status");
 });
