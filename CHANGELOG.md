@@ -1,5 +1,12 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-17 (v1.2.1 — Mini-Player Lyrics Fix, Mid-Song Playback Stability & Instant Lyrics Drawer)
+
+### Fixed
+- **Mini-Player Live Synced Lyrics:** Fixed the Mini-Player lyric strip to read `lyricsClient`'s `{ found, synced, lines }` response shape cleanly (with explicit loading/plain/instrumental states and 200ms lyric tick).
+- **Mid-Song `"Something went wrong"` Playback Error:** Prevented `applyAudioOutputDevice()` from calling `video.setSinkId("")` on default-sink `<video>` elements or re-invoking it in intervals, and left `video.playbackRate` / `preservesPitch` completely untouched when at default `1.0×` + Preserve Pitch.
+- **Lyrics Drawer Toggle / Resize Lag:** Kept `ytmView` at full window width and switched both the right-docked Lyrics drawer and Settings popover to pre-mounted `setVisible()` overlays with bounds-diff caching so toggling Lyrics is instant with zero YouTube Music page reflow lag.
+
 ## Date: 2026-12-17 (v1.2.0 — ytm-rpc v1.4.0 Onedir Bridge, Playback & Volume Controls, Playlist Tools & Importer, Dynamic Theme, ListenBrainz, OBS Overlay & Deep Links)
 
 ### Bundled Companion Bridge (`ytm-rpc` v1.4.0 + Error 153 Fix)
