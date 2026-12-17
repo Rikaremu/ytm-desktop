@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   FIREFOX_AUTH_UA,
-  buildCleanUserAgent,
+  AUTH_HEADER_URL_FILTERS,
   sanitizeRequestHeadersForUrl,
   isGoogleAuthUrl,
   classifyWindowOpenUrl,
@@ -13,19 +13,9 @@ const {
   applySessionHardening,
 } = require("../src/main/session-hardening");
 
-test("buildCleanUserAgent produces Windows Chrome UA with zero Electron or app markers", () => {
-  const ua = buildCleanUserAgent("156.0.8078.109");
-  assert.equal(
-    ua,
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.109 Safari/537.36"
-  );
-  assert.doesNotMatch(ua, /Electron/i);
-  assert.doesNotMatch(ua, /YTM Desktop/i);
-});
-
 test("sanitizeRequestHeadersForUrl uses Firefox UA and strips all sec-ch-ua* headers on accounts.google.com", () => {
   const headers = {
-    "User-Agent": "Mozilla/5.0 ... Electron/45.5.0 Chrome/156.0.8078.109 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 ... Chrome/156.0.8078.109 Electron/45.5.0 Safari/537.36",
     "sec-ch-ua": '"Not:A-Brand";v="8", "Chromium";v="156"',
     "sec-ch-ua-mobile": "?0",
     "sec-ch-ua-platform": '"Windows"',
@@ -34,8 +24,7 @@ test("sanitizeRequestHeadersForUrl uses Firefox UA and strips all sec-ch-ua* hea
   };
   const out = sanitizeRequestHeadersForUrl(
     "https://accounts.google.com/v3/signin/identifier",
-    headers,
-    "156.0.8078.109"
+    headers
   );
   assert.equal(out["User-Agent"], FIREFOX_AUTH_UA);
   assert.match(out["User-Agent"], /Firefox\/\d+/);
@@ -45,19 +34,32 @@ test("sanitizeRequestHeadersForUrl uses Firefox UA and strips all sec-ch-ua* hea
   assert.equal(out.Accept, "text/html");
 });
 
-test("sanitizeRequestHeadersForUrl sets clean Chrome UA on music.youtube.com without forging Google Chrome sec-ch-ua", () => {
+test("sanitizeRequestHeadersForUrl leaves YouTube, googlevideo, and attestation headers untouched", () => {
+  const nativeUa =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ytm-desktop/1.2.1 Chrome/156.0.8078.109 Electron/45.5.0 Safari/537.36";
   const headers = {
-    "User-Agent": "Mozilla/5.0 ... Electron/45.5.0 Chrome/156.0.8078.109 Safari/537.36",
+    "User-Agent": nativeUa,
     "sec-ch-ua": '"Not:A-Brand";v="8", "Chromium";v="156"',
+    "sec-ch-ua-platform": '"Windows"',
   };
-  const out = sanitizeRequestHeadersForUrl(
+  for (const url of [
     "https://music.youtube.com/youtubei/v1/player",
-    headers,
-    "156.0.8078.109"
-  );
-  assert.equal(out["User-Agent"], buildCleanUserAgent("156.0.8078.109"));
-  assert.equal(out["sec-ch-ua"], '"Not:A-Brand";v="8", "Chromium";v="156"');
-  assert.doesNotMatch(out["sec-ch-ua"], /Google Chrome/);
+    "https://www.youtube.com/watch?v=obLSGG-oEyw",
+    "https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT",
+    "https://rr7---sn-test.googlevideo.com/videoplayback",
+  ]) {
+    const out = sanitizeRequestHeadersForUrl(url, headers);
+    assert.deepEqual(out, headers, `Headers must stay untouched for ${url}`);
+  }
+});
+
+test("AUTH_HEADER_URL_FILTERS scopes header interception strictly to Google auth endpoints", () => {
+  assert.ok(AUTH_HEADER_URL_FILTERS.includes("https://accounts.google.com/*"));
+  assert.ok(AUTH_HEADER_URL_FILTERS.includes("https://www.youtube.com/signin*"));
+  assert.ok(AUTH_HEADER_URL_FILTERS.includes("https://music.youtube.com/signin*"));
+  for (const pattern of AUTH_HEADER_URL_FILTERS) {
+    assert.doesNotMatch(pattern, /googleapis\.com|googlevideo\.com|\*\.youtube\.com/);
+  }
 });
 
 test("isGoogleAuthUrl identifies Google sign-in, consent, and youtube /signin handoff URLs", () => {
@@ -95,13 +97,19 @@ test("isAllowedNavigationUrl allows only http/https navigations and rejects file
   assert.equal(isAllowedNavigationUrl(""), false);
 });
 
-test("applySessionHardening never calls setUserAgent during will-navigate or will-redirect (prevents Electron ERR_ABORTED bounce)", () => {
+test("applySessionHardening never overrides session or webContents User-Agent (prevents ump.spsrejectfailure and ERR_ABORTED)", () => {
   const listeners = new Map();
   let setUaCalls = 0;
-  const fakeApp = { userAgentFallback: "" };
+  let capturedFilter = null;
   const fakeSession = {
-    setUserAgent: () => {},
-    webRequest: { onBeforeSendHeaders: () => {} },
+    setUserAgent: () => {
+      setUaCalls += 1;
+    },
+    webRequest: {
+      onBeforeSendHeaders: (filter) => {
+        capturedFilter = filter;
+      },
+    },
   };
   const fakeWebContents = {
     setUserAgent: () => {
@@ -113,11 +121,12 @@ test("applySessionHardening never calls setUserAgent during will-navigate or wil
     },
   };
 
-  applySessionHardening(fakeApp, fakeSession, fakeWebContents, { openExternal: () => {} });
-  assert.equal(setUaCalls, 1);
+  applySessionHardening(fakeSession, fakeWebContents, { openExternal: () => {} });
+  assert.equal(setUaCalls, 0, "setUserAgent must never be called on session or webContents");
+  assert.deepEqual(capturedFilter.urls, [...AUTH_HEADER_URL_FILTERS]);
 
   const fakeEv = { preventDefault: () => {} };
   listeners.get("will-navigate")(fakeEv, "https://accounts.google.com/ServiceLogin");
   listeners.get("will-redirect")(fakeEv, "https://accounts.google.com/v3/signin/identifier", false, true);
-  assert.equal(setUaCalls, 1, "setUserAgent must not be called mid-navigation");
+  assert.equal(setUaCalls, 0);
 });

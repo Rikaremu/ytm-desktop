@@ -6,13 +6,14 @@ const AUTH_HOST_SET = new Set(GOOGLE_AUTH_HOSTS);
 const FIREFOX_AUTH_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0";
 
-function buildCleanUserAgent(chromeVersion) {
-  const ver =
-    typeof chromeVersion === "string" && /^\d+(\.\d+){1,3}$/.test(chromeVersion.trim())
-      ? chromeVersion.trim()
-      : "142.0.0.0";
-  return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver} Safari/537.36`;
-}
+// Restrict header rewriting strictly to Google auth endpoints. Spoofing or stripping Electron
+// from the User-Agent on music.youtube.com / googleapis.com triggers YouTube SABR stream
+// protection rejections (ump.spsrejectfailure -> "Something went wrong") ~30-45s into playback.
+const AUTH_HEADER_URL_FILTERS = Object.freeze([
+  ...GOOGLE_AUTH_HOSTS.map((host) => `https://${host}/*`),
+  "https://www.youtube.com/signin*",
+  "https://music.youtube.com/signin*",
+]);
 
 function isGoogleAuthUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return false;
@@ -33,24 +34,25 @@ function isGoogleAuthUrl(rawUrl) {
   }
 }
 
-function sanitizeRequestHeadersForUrl(rawUrl, headers, chromeVersion) {
+function sanitizeRequestHeadersForUrl(rawUrl, headers) {
   const out = { ...headers };
-  const useFirefox = isGoogleAuthUrl(rawUrl);
-  const targetUa = useFirefox ? FIREFOX_AUTH_UA : buildCleanUserAgent(chromeVersion);
+  if (!isGoogleAuthUrl(rawUrl)) {
+    return out;
+  }
 
   let hasUaKey = false;
   for (const key of Object.keys(out)) {
     const lower = key.toLowerCase();
     if (lower === "user-agent") {
-      out[key] = targetUa;
+      out[key] = FIREFOX_AUTH_UA;
       hasUaKey = true;
-    } else if (useFirefox && lower.startsWith("sec-ch-ua")) {
+    } else if (lower.startsWith("sec-ch-ua")) {
       // Firefox never sends Chromium Client Hints; strip all sec-ch-ua* on Google auth hosts
       delete out[key];
     }
   }
   if (!hasUaKey) {
-    out["User-Agent"] = targetUa;
+    out["User-Agent"] = FIREFOX_AUTH_UA;
   }
   return out;
 }
@@ -82,35 +84,12 @@ function isAllowedNavigationUrl(rawUrl) {
   }
 }
 
-function initAppUserAgent(app) {
-  const chromeVersion = process.versions.chrome || "142.0.0.0";
-  const cleanUa = buildCleanUserAgent(chromeVersion);
-  app.userAgentFallback = cleanUa;
-  return cleanUa;
-}
-
-function applySessionHardening(app, ytmSession, ytmWebContents, { openExternal }) {
-  const chromeVersion = process.versions.chrome || "142.0.0.0";
-  const cleanUa = initAppUserAgent(app);
-
-  ytmSession.setUserAgent(cleanUa);
-  ytmWebContents.setUserAgent(cleanUa);
-
+function applySessionHardening(ytmSession, ytmWebContents, { openExternal }) {
   ytmSession.webRequest.onBeforeSendHeaders(
-    {
-      urls: [
-        "https://*.google.com/*",
-        "https://*.youtube.com/*",
-        "https://*.googleapis.com/*",
-      ],
-    },
+    { urls: [...AUTH_HEADER_URL_FILTERS] },
     (details, callback) => {
       callback({
-        requestHeaders: sanitizeRequestHeadersForUrl(
-          details.url,
-          details.requestHeaders,
-          chromeVersion
-        ),
+        requestHeaders: sanitizeRequestHeadersForUrl(details.url, details.requestHeaders),
       });
     }
   );
@@ -157,21 +136,19 @@ function applySessionHardening(app, ytmSession, ytmWebContents, { openExternal }
   ytmWebContents.setWindowOpenHandler(handleWindowOpen);
 
   ytmWebContents.on("did-create-window", (childWin) => {
-    childWin.webContents.setUserAgent(cleanUa);
     guardNavigation(childWin.webContents);
     childWin.webContents.setWindowOpenHandler(handleWindowOpen);
   });
 
-  return { cleanUa, firefoxAuthUa: FIREFOX_AUTH_UA };
+  return { firefoxAuthUa: FIREFOX_AUTH_UA };
 }
 
 module.exports = {
   FIREFOX_AUTH_UA,
-  buildCleanUserAgent,
+  AUTH_HEADER_URL_FILTERS,
   isGoogleAuthUrl,
   sanitizeRequestHeadersForUrl,
   classifyWindowOpenUrl,
   isAllowedNavigationUrl,
-  initAppUserAgent,
   applySessionHardening,
 };

@@ -10,7 +10,7 @@ const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shar
 const { pickYtmSettings, didBridgeSettingsChange } = require("../shared/settings-schema");
 const { buildRecoveryReloadUrl } = require("../shared/eq-core");
 const { createSettingsStore } = require("./settings-store");
-const { initAppUserAgent, applySessionHardening } = require("./session-hardening");
+const { applySessionHardening } = require("./session-hardening");
 const { createBridgeManager } = require("./bridge-manager");
 const { hasCloudflared, ensureCloudflared } = require("./cloudflared");
 const { createAdblocker } = require("./adblocker");
@@ -50,9 +50,8 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 
-// Single-instance lock, Windows AppUserModelId, and clean UA before any WebContents is created
+// Single-instance lock and Windows AppUserModelId before any WebContents is created
 app.setAppUserModelId("com.rikaremu.ytm-desktop");
-const initialCleanUa = initAppUserAgent(app);
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -739,9 +738,7 @@ app.whenReady().then(async () => {
   });
   adblocker = createAdblocker({ cachePath: path.join(userData, "adblocker-ads.bin") });
 
-  // Apply clean UA to persist:ytm BEFORE creating ytmView so navigator.userAgent never exposes Electron
   const ytmSession = session.fromPartition(YTM_PARTITION);
-  ytmSession.setUserAgent(initialCleanUa);
 
   bridgeManager = createBridgeManager({
     sourceDir: getBridgeSourceDir(),
@@ -822,7 +819,7 @@ app.whenReady().then(async () => {
   });
   networkRecovery.start();
 
-  applySessionHardening(app, ytmSession, ytmView.webContents, {
+  applySessionHardening(ytmSession, ytmView.webContents, {
     openExternal: (url) => shell.openExternal(url),
   });
 
