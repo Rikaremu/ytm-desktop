@@ -1,5 +1,10 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-17 (v1.2.2 — Fix Mid-Song `ump.spsrejectfailure` Playback Error)
+
+### Fixed
+- **Mid-Song `"Something went wrong"` Playback Failure (`ump.spsrejectfailure`):** Stopped overriding Electron's native `User-Agent` on `music.youtube.com`, `www.youtube.com`, `googlevideo.com`, and `googleapis.com`, which was tripping YouTube's tightened SABR Stream Protection / BotGuard attestation ~30–45 seconds into playback. Firefox `User-Agent` + `sec-ch-ua*` stripping is now scoped strictly to Google Sign-In / Auth URLs so Google login continues working cleanly without interfering with playback.
+
 ## Date: 2026-12-17 (v1.2.1 — Mini-Player Lyrics Fix, Mid-Song Playback Stability & Instant Lyrics Drawer)
 
 ### Fixed
