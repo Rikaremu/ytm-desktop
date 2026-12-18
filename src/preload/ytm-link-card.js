@@ -373,19 +373,36 @@ function createYtmLinkCard({ resolveLink, openInBrowser, navigateYtm }) {
       return;
     }
 
-    if (info.availableOnYtm) {
+    const playable = info.canPlayInYtm !== undefined ? Boolean(info.canPlayInYtm) : Boolean(info.availableOnYtm);
+    if (playable) {
+      const badge = info.playableViaWebFallback
+        ? (info.reason || "YouTube Video")
+        : "Playable in YTM";
       renderCard({
         modeName,
         title: info.title || `YouTube video (${info.videoId})`,
         author: info.author || "",
         thumbnailUrl: info.thumbnailUrl || "",
-        badge: "Playable in YTM",
+        badge,
         badgeTone: "ok",
         hint: modeName === "preview" ? "Click or press Enter to play" : "",
         primaryBtn: {
           label: "▶ Play in YTM",
           onClick: () => openUrlInYtm(info.ytmUrl, info),
         },
+        secondaryBtn:
+          info.playableViaWebFallback && info.videoId
+            ? {
+                label: "Open in Browser ↗",
+                onClick: () => {
+                  hide();
+                  clearSearchInput();
+                  if (typeof openInBrowser === "function") {
+                    openInBrowser(info.videoId, info.startSec || null);
+                  }
+                },
+              }
+            : null,
         onCardClick: () => openUrlInYtm(info.ytmUrl, info),
       });
       return;
@@ -526,7 +543,10 @@ function createYtmLinkCard({ resolveLink, openInBrowser, navigateYtm }) {
       hide();
       return;
     }
-    if (info.kind === "playlist" || info.availableOnYtm) {
+    const canPlay =
+      info.kind === "playlist" ||
+      (info.canPlayInYtm !== undefined ? Boolean(info.canPlayInYtm) : Boolean(info.availableOnYtm));
+    if (canPlay) {
       openUrlInYtm(info.ytmUrl, info);
     } else {
       renderResolved(info, "pinned");

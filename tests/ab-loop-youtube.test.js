@@ -108,6 +108,8 @@ test("classifyYtmPlayerResponse distinguishes playable Music tracks, non-music u
   );
   assert.equal(nonMusic.found, true);
   assert.equal(nonMusic.availableOnYtm, false);
+  assert.equal(nonMusic.canPlayInYtm, true);
+  assert.equal(nonMusic.playableViaWebFallback, true);
   assert.equal(nonMusic.title, "S3RL One More best part loop");
   assert.equal(nonMusic.author, "Maxwellthecat");
   assert.match(nonMusic.reason, /People & Blogs/);
@@ -122,6 +124,8 @@ test("classifyYtmPlayerResponse distinguishes playable Music tracks, non-music u
   );
   assert.equal(playable.found, true);
   assert.equal(playable.availableOnYtm, true);
+  assert.equal(playable.canPlayInYtm, true);
+  assert.equal(playable.playableViaWebFallback, false);
   assert.equal(playable.title, "Lover Girl");
 
   const missing = classifyYtmPlayerResponse(
@@ -130,6 +134,7 @@ test("classifyYtmPlayerResponse distinguishes playable Music tracks, non-music u
   );
   assert.equal(missing.found, false);
   assert.equal(missing.availableOnYtm, false);
+  assert.equal(missing.canPlayInYtm, false);
 });
 
 test("buildExternalYoutubeWatchUrl validates video IDs strictly and preserves start timestamps", () => {
@@ -141,7 +146,7 @@ test("buildExternalYoutubeWatchUrl validates video IDs strictly and preserves st
   assert.equal(buildExternalYoutubeWatchUrl("short"), null);
 });
 
-test("createYtLinkResolver caches results and handles playlists and non-music videos", async () => {
+test("createYtLinkResolver caches results, marks unavailable overrides, and handles playlists", async () => {
   let calls = 0;
   const resolver = createYtLinkResolver({
     fetchFn: async () => {
@@ -161,6 +166,8 @@ test("createYtLinkResolver caches results and handles playlists and non-music vi
   assert.equal(first.kind, "video");
   assert.equal(first.found, true);
   assert.equal(first.availableOnYtm, false);
+  assert.equal(first.canPlayInYtm, true);
+  assert.equal(first.playableViaWebFallback, true);
   assert.equal(first.youtubeUrl, "https://www.youtube.com/watch?v=85HZmVu-Nao&t=15");
   assert.equal(calls, 1);
 
@@ -168,9 +175,15 @@ test("createYtLinkResolver caches results and handles playlists and non-music vi
   assert.equal(second.title, "S3RL One More best part loop");
   assert.equal(calls, 1, "should serve from cache");
 
+  resolver.markUnavailable("85HZmVu-Nao");
+  const afterFail = await resolver.resolveInput("https://youtu.be/85HZmVu-Nao");
+  assert.equal(afterFail.canPlayInYtm, false);
+  assert.equal(afterFail.playableViaWebFallback, false);
+
   const pl = await resolver.resolveInput("https://www.youtube.com/playlist?list=PL1234567890abcdef");
   assert.equal(pl.kind, "playlist");
   assert.equal(pl.availableOnYtm, true);
+  assert.equal(pl.canPlayInYtm, true);
 });
 
 test("YTM preload overlays never assign innerHTML (required by music.youtube.com Trusted Types CSP)", () => {

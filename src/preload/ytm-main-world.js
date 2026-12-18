@@ -11,6 +11,9 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     const AD_KEYS = ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams"];
     const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
     const PLAYER_URL_RE = /\\/youtubei\\/v1\\/(?:player|next)(?:\\?|$)/i;
+    const PLAYER_ONLY_RE = /\\/youtubei\\/v1\\/player(?:\\?|$)/i;
+    const YTM_UNAVAILABLE_RE = /video\\s+(?:is\\s+)?unavailable|song\\s+(?:is\\s+)?unavailable/i;
+    const WEB_FALLBACK_CLIENT_VERSION = "2.20261213.00.00";
 
     let adblockEnabled = ${Boolean(initialAdblock)};
     let nonStopEnabled = true;
@@ -26,6 +29,26 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       return obj;
     }
 
+    async function readRequestBodyJson(input, init) {
+      let buf = null;
+      if (init && init.body !== undefined && init.body !== null) {
+        if (typeof init.body === "string") return JSON.parse(init.body);
+        if (init.body instanceof ArrayBuffer) buf = new Uint8Array(init.body);
+        else if (ArrayBuffer.isView(init.body)) {
+          buf = new Uint8Array(init.body.buffer, init.body.byteOffset, init.body.byteLength);
+        }
+      } else if (input && typeof input !== "string" && typeof input.clone === "function") {
+        buf = new Uint8Array(await input.clone().arrayBuffer());
+      }
+      if (!buf || !buf.length) return null;
+      if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b && typeof DecompressionStream === "function") {
+        const ds = new DecompressionStream("gzip");
+        const text = await new Response(new Blob([buf]).stream().pipeThrough(ds)).text();
+        return JSON.parse(text);
+      }
+      return JSON.parse(new TextDecoder().decode(buf));
+    }
+
     // 1. Prune ytInitialPlayerResponse if already present or assigned later
     try {
       let initialVal = window.ytInitialPlayerResponse;
@@ -38,16 +61,78 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     } catch (_) {}
 
     // 2. Hook window.fetch for /youtubei/v1/player and /youtubei/v1/next
+    //    - Prunes ad fields when adblock is enabled
+    //    - Transparently retries non-music YouTube videos rejected by WEB_REMIX using the WEB client
     const origFetch = window.fetch;
     if (typeof origFetch === "function") {
       window.fetch = async function patchedFetch(input, init) {
-        const res = await origFetch.apply(this, arguments);
-        if (!adblockEnabled) return res;
         const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
-        if (!PLAYER_URL_RE.test(url)) return res;
+        if (!PLAYER_URL_RE.test(url)) return origFetch.apply(this, arguments);
+
+        const isPlayerCall = PLAYER_ONLY_RE.test(url);
+        let reqJson = null;
+        let reqHeaders = null;
+        if (isPlayerCall) {
+          try {
+            reqJson = await readRequestBodyJson(input, init);
+            reqHeaders = new Headers(
+              (init && init.headers) || (input && typeof input !== "string" ? input.headers : undefined)
+            );
+          } catch (_) {}
+        }
+
+        const res = await origFetch.apply(this, arguments);
+        if (!adblockEnabled && !isPlayerCall) return res;
+
         try {
-          const clone = res.clone();
-          const data = await clone.json();
+          const data = await res.clone().json();
+          const ps = data && data.playabilityStatus;
+          const vd = data && data.videoDetails;
+          const shouldRetryAsWeb =
+            isPlayerCall &&
+            ps &&
+            ps.status === "UNPLAYABLE" &&
+            YTM_UNAVAILABLE_RE.test(ps.reason || "") &&
+            vd &&
+            typeof vd.title === "string" &&
+            vd.title.length > 0 &&
+            reqJson &&
+            reqJson.context &&
+            reqJson.context.client &&
+            reqJson.context.client.clientName !== "WEB";
+
+          if (shouldRetryAsWeb) {
+            try {
+              const retryBody = JSON.parse(JSON.stringify(reqJson));
+              retryBody.context.client.clientName = "WEB";
+              retryBody.context.client.clientVersion = WEB_FALLBACK_CLIENT_VERSION;
+              const retryHeaders = new Headers(reqHeaders || {});
+              retryHeaders.delete("content-encoding");
+              retryHeaders.delete("content-length");
+              retryHeaders.set("content-type", "application/json");
+              retryHeaders.set("X-YouTube-Client-Name", "1");
+              retryHeaders.set("X-YouTube-Client-Version", WEB_FALLBACK_CLIENT_VERSION);
+              const retryRes = await origFetch.call(window, url, {
+                method: "POST",
+                headers: retryHeaders,
+                body: JSON.stringify(retryBody),
+                credentials: "include",
+              });
+              const retryData = await retryRes.clone().json();
+              if (retryData && retryData.playabilityStatus && retryData.playabilityStatus.status === "OK") {
+                pruneAds(retryData);
+                const outHeaders = new Headers(retryRes.headers);
+                outHeaders.delete("content-length");
+                return new Response(JSON.stringify(retryData), {
+                  status: retryRes.status,
+                  statusText: retryRes.statusText,
+                  headers: outHeaders,
+                });
+              }
+            } catch (_) {}
+          }
+
+          if (!adblockEnabled) return res;
           pruneAds(data);
           const headers = new Headers(res.headers);
           headers.delete("content-length");

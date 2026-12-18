@@ -55,6 +55,8 @@ function classifyYtmPlayerResponse(data, videoId) {
     return {
       found: false,
       availableOnYtm: false,
+      canPlayInYtm: false,
+      playableViaWebFallback: false,
       videoId,
       title: "",
       author: "",
@@ -65,12 +67,15 @@ function classifyYtmPlayerResponse(data, videoId) {
   }
 
   if (UNAVAILABLE_REASON_RE.test(rawReason)) {
-    const label = category
-      ? `Not on YouTube Music (${category})`
-      : "Not available on YouTube Music";
+    const hasVideo = Boolean(title);
+    const label = hasVideo
+      ? (category ? `YouTube Video (${category})` : "YouTube Video")
+      : (rawReason || "Video unavailable or private");
     return {
-      found: Boolean(title),
+      found: hasVideo,
       availableOnYtm: false,
+      canPlayInYtm: hasVideo,
+      playableViaWebFallback: hasVideo,
       videoId,
       title,
       author,
@@ -83,6 +88,8 @@ function classifyYtmPlayerResponse(data, videoId) {
   return {
     found: true,
     availableOnYtm: true,
+    canPlayInYtm: true,
+    playableViaWebFallback: false,
     videoId,
     title,
     author,
@@ -195,6 +202,8 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
       base = {
         found: true,
         availableOnYtm: true,
+        canPlayInYtm: true,
+        playableViaWebFallback: false,
         videoId,
         title: (oe && oe.title) || "",
         author: (oe && oe.author) || "",
@@ -236,6 +245,8 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
           youtubeUrl: `https://www.youtube.com/playlist?list=${encodeURIComponent(explicit.listId)}`,
           found: true,
           availableOnYtm: true,
+          canPlayInYtm: true,
+          playableViaWebFallback: false,
           title: "YouTube Playlist",
           author: "",
           thumbnailUrl: "",
@@ -262,7 +273,9 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
       setCached(videoId, {
         ...prev,
         availableOnYtm: false,
-        reason: prev.reason || "Not available on YouTube Music",
+        canPlayInYtm: false,
+        playableViaWebFallback: false,
+        reason: "Not playable in YouTube Music",
       });
     }
   }

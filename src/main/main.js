@@ -123,7 +123,10 @@ async function openYoutubeInputInYtm(rawInput, { allowBareId = false, goBackOnUn
   if (resolved) {
     windowManager.closePopover();
     windowManager.focusYtm();
-    if (resolved.kind === "playlist" || resolved.availableOnYtm) {
+    const canPlay =
+      resolved.kind === "playlist" ||
+      (resolved.canPlayInYtm !== undefined ? Boolean(resolved.canPlayInYtm) : Boolean(resolved.availableOnYtm));
+    if (canPlay) {
       pendingVideoFallback =
         resolved.kind === "video" && resolved.videoId
           ? {
@@ -675,11 +678,13 @@ function registerIpcHandlers(ytmSession) {
         startSec: startSec || null,
         found: info ? info.found : true,
         availableOnYtm: false,
+        canPlayInYtm: false,
+        playableViaWebFallback: false,
         title: (info && info.title) || "",
         author: (info && info.author) || "",
         category: (info && info.category) || "",
         thumbnailUrl: (info && info.thumbnailUrl) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        reason: (info && info.reason) || "Not available on YouTube Music",
+        reason: "Not playable in YouTube Music",
       };
       setTimeout(() => {
         windowManager.sendToYtm(IPC.YT_LINK_BANNER, bannerPayload);
