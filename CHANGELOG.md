@@ -1,5 +1,15 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-18 (v1.2.3 — Live YTM Search-Bar Link Preview Card, Stay-in-YTM Non-Music Handling & Trusted Types Toast Fix)
+
+### Added
+- **Live YouTube Link Preview Card in YTM Search Bar:** Pasting or typing any YouTube/youtu.be link into YouTube Music's top search bar now shows an instant preview card right below the search box with the thumbnail, real title, channel, and one-click **`▶ Play in YTM`** (or press Enter to open automatically with an `"Opening in YouTube Music…"` banner).
+- **Clickable Home Brand Button:** Clicking **YTM Desktop by Rika** in the top-left titlebar returns directly to YouTube Music Home from anywhere.
+
+### Fixed
+- **Never Hijacks the App to `youtube.com`:** Non-music YouTube uploads that YouTube Music refuses to play (such as `People & Blogs` videos) are now detected before navigation and never dump the window onto `www.youtube.com` or flash `"Video unavailable"`. Instead, you stay inside YouTube Music with a clean top card offering **`Search on YTM`** and **`Open in Browser ↗`**.
+- **Trusted Types CSP Fix for Preload Overlays:** Replaced `.innerHTML` assignments in preload Shadow DOM overlays with pure DOM APIs (`replaceChildren()` / `createElement`), fixing SponsorBlock skip toasts and scroll-wheel volume toasts on `music.youtube.com`.
+
 ## Date: 2026-12-17 (v1.2.2 — Fix Mid-Song `ump.spsrejectfailure` Playback Error)
 
 ### Fixed
