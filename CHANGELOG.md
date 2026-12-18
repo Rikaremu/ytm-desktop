@@ -1,5 +1,11 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-18 (v1.2.4 — Native Playback for Non-Music YouTube Videos Inside YTM)
+
+### Added
+- **Play Non-Music YouTube Videos Directly Inside YouTube Music:** Public YouTube uploads outside the `Music` category (such as `People & Blogs`, `Gaming`, or `Film & Animation` remixes/loops) now play natively inside YouTube Music via a transparent same-session `WEB`-client fallback retry — with full YTM player controls, adblocking, Discord Rich Presence, Mini-Player, SponsorBlock, Fade, Speed, A–B Loop, and EQ, without ever opening `youtube.com`.
+- **Search-Bar Card Play Button for Non-Music Videos:** Pasting any public YouTube video link into YTM's search bar now shows **`▶ Play in YTM`** (plus **`Open in Browser ↗`**) and plays straight inside YTM on click or Enter; genuinely private/deleted videos still fall back cleanly to the unavailable card.
+
 ## Date: 2026-12-18 (v1.2.3 — Live YTM Search-Bar Link Preview Card, Stay-in-YTM Non-Music Handling & Trusted Types Toast Fix)
 
 ### Added
