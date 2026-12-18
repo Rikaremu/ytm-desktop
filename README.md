@@ -37,9 +37,9 @@ Get-FileHash -Algorithm SHA256 ".\YTM.Desktop.by.Rika.Setup.1.2.1.exe"
 ```
 
 <!-- LATEST_VERIFICATION_START -->
-- Latest release (`v1.2.2`, `YTM.Desktop.by.Rika.Setup.1.2.2.exe`)
-  - SHA-256: `752f2a05d1b77938f743060a1f2003f89c4cd614c72772733ca42d7b3b713e0c`
-  - VirusTotal: [View report](https://www.virustotal.com/gui/file/752f2a05d1b77938f743060a1f2003f89c4cd614c72772733ca42d7b3b713e0c)
+- Latest release (`v1.2.3`, `YTM.Desktop.by.Rika.Setup.1.2.3.exe`)
+  - SHA-256: `1e4d39fea08c43820ed5eb0a8d85b437fa65d055f80f3420ddbcff536b47df2c`
+  - VirusTotal: [View report](https://www.virustotal.com/gui/file/1e4d39fea08c43820ed5eb0a8d85b437fa65d055f80f3420ddbcff536b47df2c)
 <!-- LATEST_VERIFICATION_END -->
 
 The Windows installer is unsigned, so Windows SmartScreen may show an "Unknown publisher" prompt on first run (click **More info** -> **Run anyway**). Packaging leaves castLabs' Electron executable unmutated (`signAndEditExecutable: false`, `disableAsarIntegrity: true`) so Widevine Verified Media Path (VMP) verification stays intact.
