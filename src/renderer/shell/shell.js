@@ -247,13 +247,10 @@ function updateProgressBar() {
 document.getElementById("btn-back").addEventListener("click", () => window.shellApi.nav("back"));
 document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
+document.getElementById("btn-brand-home").addEventListener("click", () => window.shellApi.openYoutubeQuery("__home__"));
 let ytmUrlState = { onYoutube: false, videoId: null };
 btnYtSwitch.addEventListener("click", () => {
-  if (ytmUrlState.videoId) {
-    window.shellApi.openYoutubeQuery(ytmUrlState.videoId);
-  } else {
-    window.shellApi.openYoutubeQuery("__home__");
-  }
+  window.shellApi.openYoutubeQuery("__home__");
 });
 btnSleepPill.addEventListener("click", () => window.shellApi.togglePopover());
 btnRpcPill.addEventListener("click", () => window.shellApi.togglePopover());
@@ -388,13 +385,8 @@ function renderYtSwitch(st) {
   const show = Boolean(ytmUrlState.onYoutube);
   btnYtSwitch.classList.toggle("hidden", !show);
   if (!show) return;
-  if (ytmUrlState.videoId) {
-    btnYtSwitch.textContent = "Open in YTM";
-    btnYtSwitch.title = "Play this YouTube video inside YouTube Music";
-  } else {
-    btnYtSwitch.textContent = "Back to YTM";
-    btnYtSwitch.title = "Return to YouTube Music home";
-  }
+  btnYtSwitch.textContent = "← Back to YTM";
+  btnYtSwitch.title = "Return to YouTube Music home";
 }
 
 window.shellApi.onEmeStatus((s) => {

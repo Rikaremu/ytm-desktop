@@ -9,6 +9,11 @@ const {
   parseExplicitYoutubeUrl,
   buildYoutubeNavTarget,
 } = require("../src/shared/youtube-url-core");
+const {
+  classifyYtmPlayerResponse,
+  buildExternalYoutubeWatchUrl,
+  createYtLinkResolver,
+} = require("../src/main/yt-link-resolver");
 
 test("normalizeAbLoop and shouldLoopBack validate points and trigger at point B", () => {
   assert.deepEqual(normalizeAbLoop(null), { a: null, b: null, active: false });
@@ -55,6 +60,7 @@ test("parseExplicitYoutubeUrl ignores plain 11-char words and preserves timestam
   assert.deepEqual(parseExplicitYoutubeUrl("https://youtu.be/obLSGG-oEyw?t=1m30s"), {
     mode: "ytm_video",
     videoId: "obLSGG-oEyw",
+    startSec: 90,
     url: "https://music.youtube.com/watch?v=obLSGG-oEyw&t=90",
   });
   assert.deepEqual(
@@ -68,7 +74,7 @@ test("parseExplicitYoutubeUrl ignores plain 11-char words and preserves timestam
   );
 });
 
-test("buildYoutubeNavTarget routes video IDs directly to YTM and search terms to YouTube results", () => {
+test("buildYoutubeNavTarget routes video IDs directly to YTM and search terms to YouTube Music search", () => {
   assert.deepEqual(buildYoutubeNavTarget("https://youtu.be/dQw4w9WgXcQ"), {
     mode: "ytm_video",
     videoId: "dQw4w9WgXcQ",
@@ -80,9 +86,102 @@ test("buildYoutubeNavTarget routes video IDs directly to YTM and search terms to
     url: "https://music.youtube.com/watch?v=obLSGG-oEyw",
   });
   assert.deepEqual(buildYoutubeNavTarget("niche vocaloid cover"), {
-    mode: "yt_search",
+    mode: "ytm_search",
     videoId: null,
-    url: "https://www.youtube.com/results?search_query=niche+vocaloid+cover",
+    url: "https://music.youtube.com/search?q=niche+vocaloid+cover",
   });
   assert.equal(buildYoutubeNavTarget("   "), null);
+});
+
+test("classifyYtmPlayerResponse distinguishes playable Music tracks, non-music uploads, and missing videos", () => {
+  const nonMusic = classifyYtmPlayerResponse(
+    {
+      playabilityStatus: { status: "UNPLAYABLE", reason: "Video unavailable" },
+      videoDetails: {
+        title: "S3RL One More best part loop",
+        author: "Maxwellthecat",
+        thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/85HZmVu-Nao/hqdefault.jpg", width: 480 }] },
+      },
+      microformat: { microformatDataRenderer: { category: "People & Blogs" } },
+    },
+    "85HZmVu-Nao"
+  );
+  assert.equal(nonMusic.found, true);
+  assert.equal(nonMusic.availableOnYtm, false);
+  assert.equal(nonMusic.title, "S3RL One More best part loop");
+  assert.equal(nonMusic.author, "Maxwellthecat");
+  assert.match(nonMusic.reason, /People & Blogs/);
+
+  const playable = classifyYtmPlayerResponse(
+    {
+      playabilityStatus: { status: "UNPLAYABLE", reason: "The page needs to be reloaded." },
+      videoDetails: { title: "Lover Girl", author: "Laufey" },
+      microformat: { microformatDataRenderer: { category: "Music" } },
+    },
+    "obLSGG-oEyw"
+  );
+  assert.equal(playable.found, true);
+  assert.equal(playable.availableOnYtm, true);
+  assert.equal(playable.title, "Lover Girl");
+
+  const missing = classifyYtmPlayerResponse(
+    { playabilityStatus: { status: "ERROR", reason: "Video unavailable" } },
+    "zzzzzzzzzzz"
+  );
+  assert.equal(missing.found, false);
+  assert.equal(missing.availableOnYtm, false);
+});
+
+test("buildExternalYoutubeWatchUrl validates video IDs strictly and preserves start timestamps", () => {
+  assert.equal(
+    buildExternalYoutubeWatchUrl("85HZmVu-Nao", 42),
+    "https://www.youtube.com/watch?v=85HZmVu-Nao&t=42"
+  );
+  assert.equal(buildExternalYoutubeWatchUrl("javascript:alert(1)"), null);
+  assert.equal(buildExternalYoutubeWatchUrl("short"), null);
+});
+
+test("createYtLinkResolver caches results and handles playlists and non-music videos", async () => {
+  let calls = 0;
+  const resolver = createYtLinkResolver({
+    fetchFn: async () => {
+      calls += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          playabilityStatus: { status: "UNPLAYABLE", reason: "Video unavailable" },
+          videoDetails: { title: "S3RL One More best part loop", author: "Maxwellthecat" },
+          microformat: { microformatDataRenderer: { category: "People & Blogs" } },
+        }),
+      };
+    },
+  });
+
+  const first = await resolver.resolveInput("https://www.youtube.com/watch?v=85HZmVu-Nao&t=15s");
+  assert.equal(first.kind, "video");
+  assert.equal(first.found, true);
+  assert.equal(first.availableOnYtm, false);
+  assert.equal(first.youtubeUrl, "https://www.youtube.com/watch?v=85HZmVu-Nao&t=15");
+  assert.equal(calls, 1);
+
+  const second = await resolver.resolveInput("https://youtu.be/85HZmVu-Nao");
+  assert.equal(second.title, "S3RL One More best part loop");
+  assert.equal(calls, 1, "should serve from cache");
+
+  const pl = await resolver.resolveInput("https://www.youtube.com/playlist?list=PL1234567890abcdef");
+  assert.equal(pl.kind, "playlist");
+  assert.equal(pl.availableOnYtm, true);
+});
+
+test("YTM preload overlays never assign innerHTML (required by music.youtube.com Trusted Types CSP)", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  for (const rel of [
+    "../src/preload/ytm-preload.js",
+    "../src/preload/ytm-link-card.js",
+    "../src/preload/ytm-playlist-tools.js",
+  ]) {
+    const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
+    assert.doesNotMatch(src, /\.innerHTML\s*=/, `${rel} must not assign .innerHTML under Trusted Types CSP`);
+  }
 });

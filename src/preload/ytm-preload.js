@@ -17,6 +17,7 @@ const { normalizeAbLoop, shouldLoopBack } = require("../shared/ab-loop-core");
 const { formatCompactCount } = require("../shared/ryd-core");
 const { buildMainWorldScript } = require("./ytm-main-world");
 const { createPlaylistTools } = require("./ytm-playlist-tools");
+const { createYtmLinkCard } = require("./ytm-link-card");
 
 // Never inject tracker, ad-pruner, or EQ hooks onto Google Sign-In or non-YTM pages
 if (window.location.hostname !== "music.youtube.com") {
@@ -84,6 +85,19 @@ let rydVideoId = null;
 let rydVotes = null;
 let lastNonStopClickAt = 0;
 let reportedUnavailableVideoId = null;
+
+const linkCard = createYtmLinkCard({
+  resolveLink: (raw) => ipcRenderer.invoke(IPC.YT_LINK_RESOLVE, raw),
+  openInBrowser: (videoId, startSec) =>
+    ipcRenderer.invoke(IPC.YT_LINK_OPEN_BROWSER, { videoId, startSec }),
+  navigateYtm: (url) => {
+    window.location.assign(url);
+  },
+});
+
+ipcRenderer.on(IPC.YT_LINK_BANNER, (_ev, payload) => {
+  linkCard.showBanner(payload);
+});
 
 function pushConfigToMainWorld() {
   try {
@@ -348,7 +362,7 @@ function showSkipToast(category, fromTime) {
   if (!shadow) return;
 
   const label = String(category || "segment").replace(/_/g, " ");
-  shadow.innerHTML = "";
+  shadow.replaceChildren();
   const style = document.createElement("style");
   style.textContent = `
     .toast {
@@ -378,14 +392,14 @@ function showSkipToast(category, fromTime) {
     if (v && Number.isFinite(fromTime)) {
       v.currentTime = Math.max(0, fromTime);
     }
-    shadow.innerHTML = "";
+    shadow.replaceChildren();
   });
   box.append(dot, txt, undoBtn);
   shadow.append(style, box);
 
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    if (shadow) shadow.innerHTML = "";
+    if (shadow) shadow.replaceChildren();
   }, 3000);
 }
 
@@ -750,7 +764,11 @@ function showVolumeToast(percent) {
     volToastHost.style.cssText =
       "position:fixed;right:20px;bottom:86px;z-index:2147483646;pointer-events:none;";
     const sh = volToastHost.attachShadow({ mode: "open" });
-    sh.innerHTML = `<div id="vt" style="padding:6px 12px;border-radius:8px;background:rgba(16,16,18,0.92);border:1px solid rgba(255,255,255,0.14);color:#fff;font:600 12px/1.2 -apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,0.45);font-variant-numeric:tabular-nums;"></div>`;
+    const vt = document.createElement("div");
+    vt.id = "vt";
+    vt.style.cssText =
+      "padding:6px 12px;border-radius:8px;background:rgba(16,16,18,0.92);border:1px solid rgba(255,255,255,0.14);color:#fff;font:600 12px/1.2 -apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,0.45);font-variant-numeric:tabular-nums;";
+    sh.appendChild(vt);
     document.body.appendChild(volToastHost);
   }
   const el = volToastHost.shadowRoot && volToastHost.shadowRoot.getElementById("vt");
@@ -1052,7 +1070,7 @@ function checkVideoUnavailable() {
   const style = window.getComputedStyle(errEl);
   if (style.display === "none" || style.visibility === "hidden") return;
   const txt = (errEl.textContent || "").trim();
-  if (/video unavailable|song is unavailable|not available/i.test(txt)) {
+  if (/video\s+(?:is\s+)?unavailable|song\s+(?:is\s+)?unavailable|not available/i.test(txt)) {
     reportedUnavailableVideoId = vid;
     ipcRenderer.send(IPC.YTM_VIDEO_UNAVAILABLE, { videoId: vid });
   }
@@ -1060,6 +1078,7 @@ function checkVideoUnavailable() {
 
 function startObservers() {
   pushConfigToMainWorld();
+  linkCard.attach();
 
   // Track genuine user interaction so Disable Autoplay on Launch never interferes afterwards
   window.addEventListener("pointerdown", () => { userInteractedSinceLoad = true; }, { passive: true, capture: true });
@@ -1097,6 +1116,7 @@ function startObservers() {
         applyPlaybackSpeed();
         if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
         dismissContinueWatchingIfPresent();
+        checkVideoUnavailable();
         playlistTools.tick();
         if (currentSettings.returnDislike && rydVotes) renderDislikeBadge();
       }, 250);

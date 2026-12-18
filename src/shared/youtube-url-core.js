@@ -144,7 +144,9 @@ function parseExplicitYoutubeUrl(raw) {
       const url = startSec
         ? `${YTM_URL}/watch?v=${videoId}&t=${startSec}`
         : `${YTM_URL}/watch?v=${videoId}`;
-      return { mode: "ytm_video", videoId, url };
+      return startSec
+        ? { mode: "ytm_video", videoId, startSec, url }
+        : { mode: "ytm_video", videoId, url };
     }
     if (parsed.pathname === "/playlist") {
       const listId = parsed.searchParams.get("list");
@@ -178,11 +180,11 @@ function buildYoutubeNavTarget(rawInput) {
     };
   }
 
-  const params = new URLSearchParams({ search_query: trimmed.slice(0, 200) });
+  const params = new URLSearchParams({ q: trimmed.slice(0, 200) });
   return {
-    mode: "yt_search",
+    mode: "ytm_search",
     videoId: null,
-    url: `https://www.youtube.com/results?${params.toString()}`,
+    url: `${YTM_URL}/search?${params.toString()}`,
   };
 }
 
