@@ -312,7 +312,11 @@ function createBridgeManager({
   }
 
   function runWatchdogTick() {
-    if (!status.connected || !child || !lastState) return;
+    if (!status.connected || !child) return;
+    if (!status.master) {
+      send({ type: "PING" });
+    }
+    if (!lastState) return;
     const tNow = now();
     if (lastSettings && !lastSettings.rpcEnabled) {
       if (!clearedIdle) {
@@ -608,6 +612,11 @@ function createBridgeManager({
     return send({ type: "CLEAR" });
   }
 
+  function refreshStatus() {
+    if (!child || !status.connected) return false;
+    return send({ type: "PING" });
+  }
+
   function onSystemResume() {
     if (stopping) return;
     if (!child && !starting) {
@@ -713,6 +722,7 @@ function createBridgeManager({
     start,
     stop,
     reset,
+    refreshStatus,
     onSystemResume,
     runWatchdogTick,
     send,

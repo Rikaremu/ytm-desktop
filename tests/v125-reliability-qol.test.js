@@ -558,3 +558,84 @@ test("bridge manager handles ytm-rpc v1.4.1 STATUS pushes (discordConnected, lis
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("bridge manager Slave mode queries live status via refreshStatus() and watchdog PING", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-bridge-slave-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123","sync_port":28453}');
+
+  const mockScript = path.join(root, "mock-slave.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    let pingCount = 0;
+    function writeMsg(obj) {
+      const body = Buffer.from(JSON.stringify(obj), "utf8");
+      const hdr = Buffer.alloc(4);
+      hdr.writeUInt32LE(body.length, 0);
+      process.stdout.write(Buffer.concat([hdr, body]));
+    }
+    writeMsg({
+      type: "READY",
+      version: "1.4.1",
+      master: false,
+      discordConnected: true,
+      tunnelStatus: "off",
+      tunnelUrl: null,
+      tunnelError: null,
+      listenerCount: 0
+    });
+    let buf = Buffer.alloc(0);
+    process.stdin.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 4) {
+        const len = buf.readUInt32LE(0);
+        if (buf.length < 4 + len) break;
+        const msg = JSON.parse(buf.subarray(4, 4 + len).toString("utf8"));
+        buf = buf.subarray(4 + len);
+        if (msg.type === "PING") {
+          pingCount += 1;
+          writeMsg({
+            type: "PONG",
+            master: false,
+            discordConnected: true,
+            tunnelStatus: "ready",
+            tunnelUrl: "https://master-room.trycloudflare.com",
+            tunnelError: null,
+            listenerCount: pingCount
+          });
+        }
+      }
+    });
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+
+  const mgr = createBridgeManager({
+    sourceDir: src,
+    stageDir: stage,
+    watchdogIntervalMs: 0,
+    spawnFn: (_exe, _args, opts) => spawn(process.execPath, [mockScript], opts),
+  });
+
+  try {
+    mgr.start();
+    await waitFor(() => mgr.getStatus().connected && mgr.getStatus().master === false);
+    assert.equal(mgr.getStatus().discordConnected, true);
+
+    assert.equal(mgr.refreshStatus(), true);
+    await waitFor(() => mgr.getStatus().tunnelUrl === "https://master-room.trycloudflare.com");
+    assert.equal(mgr.getStatus().listenerCount, 1);
+
+    mgr.runWatchdogTick();
+    await waitFor(() => mgr.getStatus().listenerCount === 2);
+    assert.equal(mgr.getStatus().listenerCount, 2);
+  } finally {
+    await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

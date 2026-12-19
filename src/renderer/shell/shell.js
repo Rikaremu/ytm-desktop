@@ -81,7 +81,11 @@ function renderRpcBadge() {
     rpcDot.className = "status-dot warn";
     rpcLabel.textContent = "No Discord";
     btnRpcPill.title = "Discord is not running — waiting for Discord to connect";
-  } else if (bridgeStatus.connected && settings.listenAlong && bridgeStatus.tunnelUrl) {
+  } else if (
+    bridgeStatus.connected &&
+    bridgeStatus.tunnelUrl &&
+    (settings.listenAlong || bridgeStatus.tunnelStatus === "ready")
+  ) {
     const cnt = bridgeStatus.listenerCount || 0;
     rpcDot.className = "status-dot live";
     rpcLabel.textContent = cnt > 0 ? `Live · ${cnt}` : "Live";

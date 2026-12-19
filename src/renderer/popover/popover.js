@@ -412,7 +412,8 @@ function renderBridge() {
 
   const listenOn = Boolean(settings && settings.listenAlong);
   const rpcOn = Boolean(settings && settings.rpcEnabled);
-  const showTunnel = Boolean(listenOn && rpcOn && bridgeStatus.tunnelUrl);
+  const tunnelLiveFromBridge = bridgeStatus.tunnelStatus === "ready";
+  const showTunnel = Boolean(rpcOn && bridgeStatus.tunnelUrl && (listenOn || tunnelLiveFromBridge));
   const listeners = bridgeStatus.listenerCount || 0;
   tunnelBox.classList.toggle("hidden", !showTunnel);
   if (showTunnel) {
@@ -434,7 +435,9 @@ function renderBridge() {
   }
 
   const cfVisible = !cfProgressBox.classList.contains("hidden");
-  const showPending = listenOn && !showTunnel && !cfVisible;
+  const bridgeTunnelActive =
+    bridgeStatus.tunnelStatus === "starting" || bridgeStatus.tunnelStatus === "error";
+  const showPending = (listenOn || bridgeTunnelActive) && !showTunnel && !cfVisible;
   tunnelPendingBox.classList.toggle("hidden", !showPending);
   if (showPending) {
     if (!rpcOn) {

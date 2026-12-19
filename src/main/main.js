@@ -348,6 +348,7 @@ function registerIpcHandlers(ytmSession) {
   });
   ipcMain.handle(IPC.BRIDGE_STATUS_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
+    if (bridgeManager) bridgeManager.refreshStatus();
     return bridgeManager.getStatus();
   });
   ipcMain.handle(IPC.BRIDGE_RESET, async (ev) => {
@@ -784,7 +785,10 @@ function registerIpcHandlers(ytmSession) {
     if (isTrustedUiSender(ev)) windowManager.toggleMiniMode();
   });
   ipcMain.on(IPC.POPOVER_TOGGLE, (ev) => {
-    if (isTrustedUiSender(ev)) windowManager.togglePopover();
+    if (isTrustedUiSender(ev)) {
+      windowManager.togglePopover();
+      if (bridgeManager) bridgeManager.refreshStatus();
+    }
   });
   ipcMain.on(IPC.POPOVER_CLOSE, (ev) => {
     if (isTrustedUiSender(ev)) windowManager.closePopover();
