@@ -483,6 +483,11 @@ function createWindowManager({
 
     mainWindow.webContents.on("before-input-event", handleZoomShortcut);
     ytmView.webContents.on("before-input-event", handleZoomShortcut);
+    // YouTube Music attaches a beforeunload prompt while audio is playing, which silently aborts
+    // programmatic navigation (Home button, URL open, Playlist Importer, reload, deep links, quit).
+    ytmView.webContents.on("will-prevent-unload", (ev) => {
+      ev.preventDefault();
+    });
     ytmView.webContents.on("dom-ready", () => {
       applyZoomFactor(currentZoomFactor, false);
     });

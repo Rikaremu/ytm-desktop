@@ -1,5 +1,29 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-20 (v1.2.5 — ytm-rpc v1.4.1 Bridge, Stuck-RPC Recovery, Playback Navigation Fix & Daily QoL)
+
+### Bundled Companion Bridge (`ytm-rpc` v1.4.1)
+- **Live Discord & Listen Along Status (Master + Slave Sync):** Upgraded the bundled `ytm_bridge.exe` onedir runtime to `ytm-rpc` v1.4.1 (including Master→Slave UDP `GET_STATUS` sync). The titlebar pill and Settings now show **`No Discord`** / **`Waiting for Discord`** when Discord isn't running, display live Listen Along listener counts (**`Live · N`** / **`N listening`**), wait for Cloudflare tunnel registration before showing the link, and surface real tunnel errors (such as Cloudflare 429 rate-limiting or invalid custom tunnel tokens) immediately.
+- **Listen Along Web Page Polish:** Includes YouTube IFrame Error 153 `Referrer-Policy` fix, live listener count badge, and MediaSession lock-screen metadata for guests.
+
+### Fixed
+- **Stuck / Orphaned Discord RPC & Sleep/Wake Drift:** Automatically cleans up orphaned `ytm-desktop\bridge\ytm_bridge.exe` processes on startup/reset (strictly matched by executable path so browser-extension bridges are never touched), adds a paused/stale idle `CLEAR` watchdog, resyncs on Windows sleep/wake & screen unlock, and adds a 1-click **Reset RPC** button in Settings and the System Tray.
+- **Navigation Silently Blocked While Music Is Playing (`will-prevent-unload`):** Handled `ytmView`'s `will-prevent-unload` event so YouTube Music's active-playback `beforeunload` prompt can no longer silently abort the Home button, Reload, URL/YouTube link open, Playlist Importer queue launch, `ytmd://` deep links, or EQ recovery reloads.
+- **Playlist Importer Stays Inside YouTube Music:** Added a 10s per-track search timeout so stalled searches can't hang imports, and resolved `watch_videos` (`TLGG...`) redirects directly into native `music.youtube.com/watch?v=...&list=...` queues instead of opening `www.youtube.com`.
+- **ListenBrainz False-Scrobble & Retry Fixes:** Stopped counting paused time toward scrobble thresholds, skipped livestreams, rolled back failed scrobble attempts so transient blips retry cleanly, and pulled the app version dynamically for `User-Agent`.
+- **Adblocker Filter List Auto-Refresh + CSP Safety:** Automatically refreshes `%APPDATA%\ytm-desktop\adblocker-ads.bin` every 7 days (falling back safely to the existing cache if offline) and catches Ghostery cosmetic Trusted Types CSP rejections.
+- **Lyrics Drawer Duration Retry:** Retries LRCLIB once real track duration loads if the first playback tick fired with `duration: 0`.
+- **In-App Update Download Retry:** Clicking **Retry download** after a transient failure retries the verified in-app download cleanly instead of opening the browser immediately.
+- **Reduced Tray & Taskbar Churn:** Diffs `(title, artist, paused, videoId, rpcEnabled, miniMode)` so native Windows tray menus and taskbar thumbnail buttons only rebuild when state actually changes.
+
+### Added
+- **Update Check Refresh Button:** Added a spinning looping-arrow check-for-updates icon button right next to the version label in the Settings footer.
+- **Remember Window Bounds & Maximized State:** Saves window size, position, and maximized state across restarts, clamped safely to active displays if monitors change.
+- **Live Window Title & 1-Click Copy Song Link:** Window title updates to `Song — Artist · YTM Desktop by Rika`; click the center titlebar track label (or Tray → **Copy Song Link**) to copy a clean `music.youtube.com/watch?v=...` link.
+- **System Tray Quick Actions:** Added **Copy Song Link**, **Reset Discord RPC**, and **Check for Updates**.
+- **Lyrics Timing Offset (`-0.5s` / `0.0s` / `+0.5s`):** Adjust synced karaoke lyrics timing directly in the Lyrics drawer footer for music videos with intros/outros.
+- **Persistent Zoom (`Ctrl +` / `Ctrl -` / `Ctrl 0`):** Zoom YouTube Music cleanly (`70%`–`150%`) and remember the zoom level across restarts.
+
 ## Date: 2026-12-18 (v1.2.4 — Native Playback for Non-Music YouTube Videos Inside YTM)
 
 ### Added

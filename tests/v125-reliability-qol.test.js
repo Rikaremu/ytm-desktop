@@ -639,3 +639,12 @@ test("bridge manager Slave mode queries live status via refreshStatus() and watc
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("window-manager overrides will-prevent-unload on ytmView so YTM beforeunload never blocks navigation while playing", () => {
+  const wm = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/main/window-manager.js"),
+    "utf8"
+  );
+  assert.match(wm, /ytmView\.webContents\.on\("will-prevent-unload"/);
+  assert.match(wm, /ev\.preventDefault\(\)/);
+});
