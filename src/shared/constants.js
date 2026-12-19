@@ -19,6 +19,7 @@ const IPC = Object.freeze({
   MODE_CHANGED: "ytm:mode-changed",
   BRIDGE_STATUS: "ytm:bridge-status",
   BRIDGE_STATUS_GET: "ytm:bridge-status-get",
+  BRIDGE_RESET: "ytm:bridge-reset",
   CLOUDFLARED_PROGRESS: "ytm:cloudflared-progress",
   RESET_LOGIN: "ytm:reset-login",
   EQ_EME_STATE: "ytm:eq-eme-state",

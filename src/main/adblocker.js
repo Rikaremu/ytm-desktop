@@ -4,12 +4,58 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isGoogleAuthUrl } = require("./session-hardening");
 
-function createAdblocker({ cachePath }) {
+const DEFAULT_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function createAdblocker({
+  cachePath,
+  cacheMaxAgeMs = DEFAULT_CACHE_MAX_AGE_MS,
+  fetchFn = globalThis.fetch,
+  now = Date.now,
+  blockerClass = null,
+}) {
   let blocker = null;
   let activeSession = null;
   let enabled = false;
 
   let initPromise = null;
+
+  function fetchWithTimeout(url, opts = {}) {
+    const signal = opts && opts.signal ? opts.signal : AbortSignal.timeout(12_000);
+    return fetchFn(url, { ...opts, signal });
+  }
+
+  async function loadOrRefreshBlocker(ElectronBlocker) {
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    let isStale = false;
+    if (fs.existsSync(cachePath)) {
+      try {
+        const ageMs = now() - fs.statSync(cachePath).mtimeMs;
+        isStale = ageMs > cacheMaxAgeMs;
+      } catch (_) {}
+    }
+
+    if (isStale) {
+      const tmp = `${cachePath}.tmp`;
+      try {
+        const fresh = await ElectronBlocker.fromPrebuiltAdsOnly(fetchWithTimeout);
+        const serialized = fresh.serialize();
+        await fs.promises.writeFile(tmp, serialized);
+        await fs.promises.rename(tmp, cachePath);
+        return fresh;
+      } catch (_) {
+        try {
+          fs.rmSync(tmp, { force: true });
+        } catch (__) {}
+        // Offline or CDN timeout — fall back safely to the existing cached filter list
+      }
+    }
+
+    return ElectronBlocker.fromPrebuiltAdsOnly(fetchWithTimeout, {
+      path: cachePath,
+      read: fs.promises.readFile,
+      write: fs.promises.writeFile,
+    });
+  }
 
   function init(ytmSession, initialEnabled) {
     // A retry (e.g. after the network comes back) must not race a still-running first attempt.
@@ -25,13 +71,9 @@ function createAdblocker({ cachePath }) {
     activeSession = ytmSession;
     enabled = Boolean(initialEnabled);
     try {
-      const { ElectronBlocker } = require("@ghostery/adblocker-electron");
-      fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-      blocker = await ElectronBlocker.fromPrebuiltAdsOnly(globalThis.fetch, {
-        path: cachePath,
-        read: fs.promises.readFile,
-        write: fs.promises.writeFile,
-      });
+      const ElectronBlocker =
+        blockerClass || require("@ghostery/adblocker-electron").ElectronBlocker;
+      blocker = await loadOrRefreshBlocker(ElectronBlocker);
 
       // Never interfere with Google Sign-In / BotGuard requests or inject cosmetic filters on auth pages
       const origBeforeRequest = blocker.onBeforeRequest.bind(blocker);
@@ -59,7 +101,11 @@ function createAdblocker({ cachePath }) {
       const origCosmetics = blocker.onInjectCosmeticFilters.bind(blocker);
       blocker.onInjectCosmeticFilters = async (event, url, msg) => {
         if (isGoogleAuthUrl(url)) return;
-        return origCosmetics(event, url, msg);
+        try {
+          return await origCosmetics(event, url, msg);
+        } catch (_) {
+          // YouTube enforces Trusted Types CSP which rejects inline cosmetic script injections
+        }
       };
 
       if (enabled && activeSession) {

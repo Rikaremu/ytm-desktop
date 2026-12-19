@@ -70,10 +70,12 @@ const updateBannerText = document.getElementById("update-banner-text");
 const btnOpenUpdate = document.getElementById("btn-open-update");
 const footerStatus = document.getElementById("footer-status");
 const footerVer = document.getElementById("footer-ver");
+const btnCheckUpdate = document.getElementById("btn-check-update");
 const btnLinkGithub = document.getElementById("btn-link-github");
 const btnLinkCoffee = document.getElementById("btn-link-coffee");
 const bridgeBadge = document.getElementById("bridge-badge");
 const bridgeSub = document.getElementById("bridge-sub");
+const btnResetRpc = document.getElementById("btn-reset-rpc");
 const chkRpc = document.getElementById("chk-rpc");
 const chkRpcTimer = document.getElementById("chk-rpc-timer");
 const chkRpcPaused = document.getElementById("chk-rpc-paused");
@@ -215,9 +217,9 @@ function renderUpdateState(u, manual = false) {
       btnOpenUpdate.classList.add("hidden");
     } else {
       updateBannerText.textContent = u.error
-        ? `v${u.latestVersion} available (auto-download failed)`
+        ? `v${u.latestVersion} available (download failed)`
         : `Update v${u.latestVersion} available`;
-      btnOpenUpdate.textContent = "Download";
+      btnOpenUpdate.textContent = u.error ? "Retry download" : "Download";
       btnOpenUpdate.classList.remove("hidden");
     }
   }
@@ -234,11 +236,39 @@ function renderUpdateState(u, manual = false) {
   }
 }
 
-footerVer.addEventListener("click", async () => {
+let updateCheckBusy = false;
+async function triggerManualUpdateCheck() {
+  if (updateCheckBusy) return;
+  updateCheckBusy = true;
   if (verResetTimer) clearTimeout(verResetTimer);
-  footerVer.textContent = "Checking…";
-  const res = await window.popoverApi.checkForUpdates().catch(() => null);
-  renderUpdateState(res, true);
+  if (footerVer) footerVer.textContent = "Checking…";
+  if (btnCheckUpdate) btnCheckUpdate.classList.add("spinning");
+  try {
+    const res = await window.popoverApi.checkForUpdates().catch(() => null);
+    renderUpdateState(res, true);
+  } finally {
+    updateCheckBusy = false;
+    if (btnCheckUpdate) btnCheckUpdate.classList.remove("spinning");
+  }
+}
+
+footerVer.addEventListener("click", triggerManualUpdateCheck);
+btnCheckUpdate.addEventListener("click", triggerManualUpdateCheck);
+
+btnResetRpc.addEventListener("click", async () => {
+  if (btnResetRpc.disabled) return;
+  btnResetRpc.disabled = true;
+  btnResetRpc.textContent = "Resetting…";
+  try {
+    await window.popoverApi.resetBridge();
+    btnResetRpc.textContent = "Reset!";
+  } catch (_) {
+    btnResetRpc.textContent = "Failed";
+  }
+  setTimeout(() => {
+    btnResetRpc.textContent = "Reset RPC";
+    btnResetRpc.disabled = false;
+  }, 1500);
 });
 
 const themeGrid = document.getElementById("theme-grid");
@@ -705,7 +735,7 @@ function renderImportProgress(prog) {
   } else if (prog.cancelled) {
     impStatus.textContent = `Cancelled (${prog.matched}/${prog.done} matched).`;
   } else if (prog.total > 0) {
-    impStatus.textContent = `Matched ${prog.matched}/${prog.total} tracks. Click Play Queue to open & save in YouTube.`;
+    impStatus.textContent = `Matched ${prog.matched}/${prog.total} tracks. Click Play Queue to open directly in YouTube Music.`;
   }
 }
 

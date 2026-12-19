@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { app, clipboard, dialog, ipcMain, net, session, shell } = require("electron");
+const { app, clipboard, dialog, ipcMain, net, Notification, powerMonitor, session, shell } = require("electron");
 const electron = require("electron");
 
 const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shared/constants");
@@ -21,7 +21,7 @@ const { createSleepTimer } = require("./sleep-timer");
 const { createLastFmClient } = require("./lastfm");
 const { createListenBrainzClient } = require("./listenbrainz");
 const { createCompanionApiServer } = require("./companion-api");
-const { createPlaylistImporter } = require("./playlist-importer");
+const { createPlaylistImporter, resolveWatchVideosToYtmUrl } = require("./playlist-importer");
 const { createDynamicThemeExtractor } = require("./dynamic-theme");
 const { createUpdateChecker } = require("./updater");
 const { createNetworkRecovery, isNetworkErrorCode } = require("./network-recovery");
@@ -36,6 +36,7 @@ const {
   buildYoutubeNavTarget,
 } = require("../shared/youtube-url-core");
 const { extractDeepLinkFromArgv, parseDeepLinkUrl } = require("../shared/deep-link-core");
+const { formatWindowTitle, buildCleanSongUrl } = require("../shared/window-bounds-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
 const pkg = require("../../package.json");
@@ -349,6 +350,10 @@ function registerIpcHandlers(ytmSession) {
     if (!isTrustedUiSender(ev)) return null;
     return bridgeManager.getStatus();
   });
+  ipcMain.handle(IPC.BRIDGE_RESET, async (ev) => {
+    if (!isTrustedUiSender(ev) || !bridgeManager) return null;
+    return bridgeManager.reset();
+  });
   ipcMain.handle(IPC.EQ_EME_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
     return { ...emeState };
@@ -424,8 +429,10 @@ function registerIpcHandlers(ytmSession) {
 
   ipcMain.handle(IPC.UPDATE_INSTALL, (ev) => {
     if (!isTrustedUiSender(ev) || !updateChecker) return false;
-    // Verified installer is ready: quit and let it run. Otherwise fall back to the release page.
+    // Verified installer is ready: quit and let it run.
     if (updateChecker.installAndQuit()) return true;
+    // If a verified download failed transiently, retry it in-app instead of bailing to browser.
+    if (updateChecker.retryDownload()) return true;
     const targetUrl = updateChecker.getStatus().releaseUrl;
     if (isAllowedReleaseUrl(targetUrl)) {
       shell.openExternal(targetUrl);
@@ -602,15 +609,17 @@ function registerIpcHandlers(ytmSession) {
     playlistImporter.cancel();
   });
 
-  ipcMain.handle(IPC.PLAYLIST_IMPORT_OPEN, (ev, url) => {
+  ipcMain.handle(IPC.PLAYLIST_IMPORT_OPEN, async (ev, url) => {
     if (!isTrustedUiSender(ev) || typeof url !== "string") return { ok: false };
     const safeQueue = /^https:\/\/www\.youtube\.com\/watch_videos\?video_ids=[a-zA-Z0-9_,-]+$/.test(url);
-    const safeWatch = /^https:\/\/music\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(url);
+    const safeWatch = /^https:\/\/music\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}(?:&list=[a-zA-Z0-9_-]{8,64})?$/.test(url);
     if (!safeQueue && !safeWatch) return { ok: false };
+    const targetUrl = safeQueue ? await resolveWatchVideosToYtmUrl(url) : url;
+    if (!targetUrl) return { ok: false };
     windowManager.closePopover();
-    windowManager.loadYtm(url);
+    windowManager.loadYtm(targetUrl);
     windowManager.focusYtm();
-    return { ok: true };
+    return { ok: true, url: targetUrl };
   });
 
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {
@@ -705,6 +714,7 @@ function registerIpcHandlers(ytmSession) {
       bridgeManager.sendUpdate(msg.data);
       osIntegration.updatePlaybackState(msg.data);
       osIntegration.showTrackNotification(msg.data);
+      windowManager.setWindowTitle(formatWindowTitle(msg.data));
       if (sleepTimer) sleepTimer.onTrackUpdate(msg.data);
       if (lastFmClient) lastFmClient.onPlaybackState(msg.data).catch(() => {});
       if (listenBrainzClient) listenBrainzClient.onPlaybackState(msg.data).catch(() => {});
@@ -733,6 +743,7 @@ function registerIpcHandlers(ytmSession) {
       lastPlaybackState = null;
       bridgeManager.sendClear();
       osIntegration.updatePlaybackState(null);
+      windowManager.setWindowTitle(formatWindowTitle(null));
       if (lastFmClient) lastFmClient.reset();
       if (listenBrainzClient) listenBrainzClient.reset();
       if (companionApi) companionApi.updateState(null);
@@ -804,6 +815,7 @@ app.whenReady().then(async () => {
   });
   listenBrainzClient = createListenBrainzClient({
     getConfig: () => settingsStore.get().listenbrainz,
+    appVersion: pkg.version || "1.2.4",
   });
   companionApi = createCompanionApiServer({
     onStatus: (status) => {
@@ -845,6 +857,9 @@ app.whenReady().then(async () => {
     onStatus: (status) => {
       if (windowManager) windowManager.broadcastToUi(IPC.BRIDGE_STATUS, status);
     },
+    onRequestSync: () => {
+      if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "FORCE_SYNC" });
+    },
   });
 
   windowManager = createWindowManager({
@@ -857,7 +872,13 @@ app.whenReady().then(async () => {
       if (osIntegration) osIntegration.applyThumbar(true);
     },
     onMiniChange: () => {
-      if (osIntegration) osIntegration.rebuildTrayMenu();
+      if (osIntegration) osIntegration.rebuildTrayMenu(true);
+    },
+    onBoundsChange: (bounds) => {
+      if (settingsStore) settingsStore.update({ windowBounds: bounds });
+    },
+    onZoomChange: (zoomFactor) => {
+      if (settingsStore) settingsStore.update({ zoomFactor });
     },
   });
 
@@ -941,10 +962,46 @@ app.whenReady().then(async () => {
       const cur = settingsStore.get();
       handleSettingsUpdate({ rpcEnabled: !cur.rpcEnabled });
     },
+    onCopySongLink: (state) => {
+      const url = buildCleanSongUrl(state && state.videoId);
+      if (url) clipboard.writeText(url);
+    },
+    onResetRpc: () => {
+      if (bridgeManager) bridgeManager.reset().catch(() => {});
+    },
+    onCheckUpdates: () => {
+      if (!updateChecker) return;
+      updateChecker
+        .checkNow()
+        .then((res) => {
+          if (!res || !Notification.isSupported()) return;
+          const body = res.available && res.latestVersion
+            ? `v${res.latestVersion} is available — downloading in the background`
+            : res.networkError
+              ? "Could not reach GitHub (offline)"
+              : `You're up to date (v${res.currentVersion})`;
+          try {
+            new Notification({
+              title: "YTM Desktop by Rika",
+              body,
+              icon: path.join(ASSETS_DIR, "icon.png"),
+              silent: true,
+            }).show();
+          } catch (_) {}
+        })
+        .catch(() => {});
+    },
     onQuit: () => {
       isQuitting = true;
       app.quit();
     },
+  });
+
+  powerMonitor.on("resume", () => {
+    if (bridgeManager) bridgeManager.onSystemResume();
+  });
+  powerMonitor.on("unlock-screen", () => {
+    if (bridgeManager) bridgeManager.onSystemResume();
   });
   osIntegration.initTray();
   osIntegration.applyLoginItem(initialSettings.startWithWindows, initialSettings.startMinimized);
@@ -978,6 +1035,7 @@ app.on("before-quit", (ev) => {
   if (quitHandled || !bridgeManager) return;
   ev.preventDefault();
   quitHandled = true;
+  if (windowManager) windowManager.flushBounds();
   if (updateChecker) updateChecker.stop();
   if (sleepTimer) sleepTimer.destroy();
   if (networkRecovery) networkRecovery.stop();

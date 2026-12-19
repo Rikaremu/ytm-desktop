@@ -56,6 +56,7 @@ const PATH_PAUSE = "M6 19h4V5H6v14zm8-14v14h4V5h-4z";
 
 let latestState = null;
 let latestStateAt = 0;
+let copiedTrackTimer = null;
 let bridgeStatus = { connected: false, tunnelUrl: null };
 let settings = { rpcEnabled: true, listenAlong: false, miniPlayerLyrics: true };
 let miniModeActive = false;
@@ -97,7 +98,10 @@ function liveCurrentTime() {
 
 function renderPlayback() {
   if (!latestState) {
-    tbNowPlaying.textContent = "";
+    if (!copiedTrackTimer) {
+      tbNowPlaying.textContent = "";
+      tbNowPlaying.classList.add("hidden");
+    }
     miniTitle.textContent = "Nothing playing";
     miniArtist.textContent = "Open YouTube Music to start";
     miniArt.classList.add("hidden");
@@ -112,7 +116,13 @@ function renderPlayback() {
   const label = latestState.artist
     ? `${latestState.title} — ${latestState.artist}`
     : latestState.title || "";
-  tbNowPlaying.textContent = latestState.paused ? "" : label;
+  if (!copiedTrackTimer) {
+    const visible = Boolean(!latestState.paused && label);
+    tbNowPlaying.textContent = visible ? label : "";
+    tbNowPlaying.classList.toggle("hidden", !visible);
+    tbNowPlaying.title =
+      latestState.videoId ? "Click to copy song link" : label;
+  }
 
   miniTitle.textContent = latestState.title || "Untitled";
   miniArtist.textContent = latestState.artist || "YouTube Music";
@@ -248,6 +258,20 @@ document.getElementById("btn-back").addEventListener("click", () => window.shell
 document.getElementById("btn-forward").addEventListener("click", () => window.shellApi.nav("forward"));
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
 document.getElementById("btn-brand-home").addEventListener("click", () => window.shellApi.openYoutubeQuery("__home__"));
+tbNowPlaying.addEventListener("click", async () => {
+  if (!latestState || !latestState.videoId) return;
+  const cleanUrl = `https://music.youtube.com/watch?v=${latestState.videoId}`;
+  const ok = await window.shellApi.copyText(cleanUrl).catch(() => false);
+  if (!ok) return;
+  if (copiedTrackTimer) clearTimeout(copiedTrackTimer);
+  tbNowPlaying.textContent = "Copied song link!";
+  tbNowPlaying.classList.add("copied");
+  copiedTrackTimer = setTimeout(() => {
+    copiedTrackTimer = null;
+    tbNowPlaying.classList.remove("copied");
+    renderPlayback();
+  }, 1400);
+});
 let ytmUrlState = { onYoutube: false, videoId: null };
 btnYtSwitch.addEventListener("click", () => {
   window.shellApi.openYoutubeQuery("__home__");
@@ -362,8 +386,10 @@ function renderUpdatePill(u) {
     btnUpdatePill.textContent = `Updating${pct}…`;
     btnUpdatePill.title = `Downloading v${u.latestVersion}`;
   } else {
-    btnUpdatePill.textContent = `Update v${u.latestVersion}`;
-    btnUpdatePill.title = `v${u.latestVersion} is available — click to download from GitHub`;
+    btnUpdatePill.textContent = u.error ? `Retry v${u.latestVersion}` : `Update v${u.latestVersion}`;
+    btnUpdatePill.title = u.error
+      ? `Download failed (${u.error}) — click to retry`
+      : `v${u.latestVersion} is available — click to download`;
   }
 }
 

@@ -51,12 +51,30 @@ html, body {
 }
 
 .tb-track {
+  border: none;
+  background: transparent;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: inherit;
   font-size: 11.5px;
   color: #888;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 380px;
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.tb-track:hover {
+  background: #1a1a1a;
+  color: #dcdcdc;
+}
+
+.tb-track.copied {
+  color: #46e37e;
+  background: #102618;
 }
 
 .brand {

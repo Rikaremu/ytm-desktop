@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("node:path");
-const { BrowserWindow, WebContentsView } = require("electron");
+const { BrowserWindow, WebContentsView, screen } = require("electron");
 const {
   YTM_URL,
   YTM_PARTITION,
@@ -11,6 +11,14 @@ const {
 } = require("../shared/constants");
 const { pickYtmSettings } = require("../shared/settings-schema");
 const { buildDynamicThemeCss } = require("../shared/theme-color-core");
+const {
+  DEFAULT_WIDTH,
+  DEFAULT_HEIGHT,
+  MIN_WIDTH,
+  MIN_HEIGHT,
+  clampZoomFactor,
+  fitBoundsToWorkArea,
+} = require("../shared/window-bounds-core");
 
 const TITLEBAR_HEIGHT = 36;
 const MINI_WIDTH = 360;
@@ -24,6 +32,8 @@ function createWindowManager({
   shouldStartMinimized,
   onShow,
   onMiniChange,
+  onBoundsChange,
+  onZoomChange,
 }) {
   let mainWindow = null;
   let ytmView = null;
@@ -34,11 +44,84 @@ function createWindowManager({
   let miniMode = false;
   let savedNormalBounds = null;
   let savedMaximized = false;
+  let boundsSaveTimer = null;
+  let currentWindowTitle = "YTM Desktop by Rika";
+  let currentZoomFactor = clampZoomFactor((getSettings() && getSettings().zoomFactor) ?? 1);
 
   let themeCssKey = null;
   let customCssKey = null;
   let adCssKey = null;
   let latestDynamicPalette = null;
+
+  function captureNormalBounds() {
+    if (!mainWindow || mainWindow.isDestroyed() || miniMode) return null;
+    const b = mainWindow.getNormalBounds();
+    return {
+      width: b.width,
+      height: b.height,
+      x: b.x,
+      y: b.y,
+      maximized: mainWindow.isMaximized(),
+    };
+  }
+
+  function flushBounds() {
+    if (boundsSaveTimer) {
+      clearTimeout(boundsSaveTimer);
+      boundsSaveTimer = null;
+    }
+    const next = captureNormalBounds();
+    if (next && typeof onBoundsChange === "function") {
+      onBoundsChange(next);
+    }
+  }
+
+  function scheduleBoundsSave() {
+    if (miniMode || typeof onBoundsChange !== "function") return;
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = setTimeout(() => {
+      boundsSaveTimer = null;
+      flushBounds();
+    }, 400);
+  }
+
+  function applyZoomFactor(nextZoom, persist = true) {
+    const clamped = clampZoomFactor(nextZoom);
+    currentZoomFactor = clamped;
+    if (ytmView && !ytmView.webContents.isDestroyed()) {
+      try {
+        ytmView.webContents.setZoomFactor(clamped);
+      } catch (_) {}
+    }
+    if (persist && typeof onZoomChange === "function") {
+      onZoomChange(clamped);
+    }
+    return clamped;
+  }
+
+  function handleZoomShortcut(ev, input) {
+    if (!input || input.type !== "keyDown" || input.alt) return;
+    if (!input.control && !input.meta) return;
+    if (input.key === "=" || input.key === "+") {
+      ev.preventDefault();
+      applyZoomFactor(currentZoomFactor + 0.1, true);
+    } else if (input.key === "-" || input.key === "_") {
+      ev.preventDefault();
+      applyZoomFactor(currentZoomFactor - 0.1, true);
+    } else if (input.key === "0") {
+      ev.preventDefault();
+      applyZoomFactor(1, true);
+    }
+  }
+
+  function setWindowTitle(nextTitle) {
+    const clean = typeof nextTitle === "string" && nextTitle ? nextTitle : "YTM Desktop by Rika";
+    if (clean === currentWindowTitle) return;
+    currentWindowTitle = clean;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setTitle(clean);
+    }
+  }
 
   function currentMiniHeight() {
     const s = getSettings();
@@ -240,11 +323,33 @@ function createWindowManager({
   }
 
   function create() {
-    mainWindow = new BrowserWindow({
-      width: 1240,
-      height: 820,
-      minWidth: 780,
-      minHeight: 520,
+    const initialSettings = getSettings() || {};
+    currentZoomFactor = clampZoomFactor(initialSettings.zoomFactor ?? 1);
+    let initialBounds = {
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+      x: null,
+      y: null,
+      maximized: false,
+    };
+    if (initialSettings.windowBounds) {
+      try {
+        const probe = {
+          x: initialSettings.windowBounds.x ?? 0,
+          y: initialSettings.windowBounds.y ?? 0,
+          width: initialSettings.windowBounds.width || DEFAULT_WIDTH,
+          height: initialSettings.windowBounds.height || DEFAULT_HEIGHT,
+        };
+        const disp = screen.getDisplayMatching(probe) || screen.getPrimaryDisplay();
+        initialBounds = fitBoundsToWorkArea(initialSettings.windowBounds, disp && disp.workArea);
+      } catch (_) {}
+    }
+
+    const winOpts = {
+      width: initialBounds.width,
+      height: initialBounds.height,
+      minWidth: MIN_WIDTH,
+      minHeight: MIN_HEIGHT,
       frame: false,
       show: false,
       title: "YTM Desktop by Rika",
@@ -257,7 +362,13 @@ function createWindowManager({
         sandbox: false,
         backgroundThrottling: false,
       },
-    });
+    };
+    if (initialBounds.x !== null && initialBounds.y !== null) {
+      winOpts.x = initialBounds.x;
+      winOpts.y = initialBounds.y;
+    }
+
+    mainWindow = new BrowserWindow(winOpts);
 
     ytmView = new WebContentsView({
       webPreferences: {
@@ -309,17 +420,24 @@ function createWindowManager({
     popoverView.webContents.loadFile(path.join(__dirname, "../renderer/popover/index.html"));
     lyricsView.webContents.loadFile(path.join(__dirname, "../renderer/lyrics/index.html"));
 
-    mainWindow.on("resize", layoutViews);
+    mainWindow.on("resize", () => {
+      layoutViews();
+      scheduleBoundsSave();
+    });
+    mainWindow.on("move", scheduleBoundsSave);
     mainWindow.on("maximize", () => {
       layoutViews();
       emitModeChanged();
+      scheduleBoundsSave();
     });
     mainWindow.on("unmaximize", () => {
       layoutViews();
       emitModeChanged();
+      scheduleBoundsSave();
     });
 
     mainWindow.on("close", (ev) => {
+      flushBounds();
       const settings = getSettings();
       if (!isQuitting() && settings.closeToTray) {
         ev.preventDefault();
@@ -329,6 +447,9 @@ function createWindowManager({
     });
 
     mainWindow.once("ready-to-show", () => {
+      if (initialBounds.maximized) {
+        mainWindow.maximize();
+      }
       layoutViews();
       const hidden = typeof shouldStartMinimized === "function" && shouldStartMinimized();
       if (!hidden) {
@@ -360,8 +481,15 @@ function createWindowManager({
       }
     });
 
+    mainWindow.webContents.on("before-input-event", handleZoomShortcut);
+    ytmView.webContents.on("before-input-event", handleZoomShortcut);
+    ytmView.webContents.on("dom-ready", () => {
+      applyZoomFactor(currentZoomFactor, false);
+    });
+
     ytmView.webContents.on("did-finish-load", () => {
       const s = getSettings();
+      applyZoomFactor(s.zoomFactor ?? currentZoomFactor, false);
       applyStyles(s);
       ytmView.webContents.send(IPC.YTM_SETTINGS_CHANGED, pickYtmSettings(s));
     });
@@ -448,6 +576,9 @@ function createWindowManager({
     handleWindowAction,
     handleNavAction,
     applyStyles,
+    applyZoomFactor,
+    setWindowTitle,
+    flushBounds,
     broadcastToUi,
     sendToYtm,
     sendToLyrics: (channel, payload) => {

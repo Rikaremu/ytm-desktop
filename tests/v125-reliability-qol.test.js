@@ -1,0 +1,476 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+
+const { createBridgeManager, cleanupOrphanBridges } = require("../src/main/bridge-manager");
+const { createListenBrainzClient } = require("../src/main/listenbrainz");
+const { createAdblocker } = require("../src/main/adblocker");
+const {
+  createPlaylistImporter,
+  resolveWatchVideosToYtmUrl,
+} = require("../src/main/playlist-importer");
+const { createUpdateChecker } = require("../src/main/updater");
+const { RELEASES_API_URL } = require("../src/shared/updater-core");
+const {
+  clampZoomFactor,
+  normalizeWindowBounds,
+  fitBoundsToWorkArea,
+  formatWindowTitle,
+  buildCleanSongUrl,
+} = require("../src/shared/window-bounds-core");
+const { normalizeSettings, pickYtmSettings } = require("../src/shared/settings-schema");
+
+async function waitFor(predicate, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+test("ListenBrainz does not count paused time, skips livestreams, rolls back failed scrobbles, and sends dynamic version UA", async () => {
+  const calls = [];
+  let clock = 1_000_000;
+  let failNextSingle = true;
+
+  const client = createListenBrainzClient({
+    getConfig: () => ({ enabled: true, token: "lb-tok" }),
+    now: () => clock,
+    appVersion: "1.2.5",
+    fetchFn: async (url, opts) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ url, ua: opts.headers["User-Agent"], body });
+      if (body && body.listen_type === "single" && failNextSingle) {
+        failNextSingle = false;
+        return { ok: false, status: 503, json: async () => ({ error: "busy" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ status: "ok" }) };
+    },
+  });
+
+  const baseTrack = {
+    type: "STATE",
+    videoId: "obLSGG-oEyw",
+    title: "Lover Girl",
+    artist: "Laufey",
+    duration: 160,
+    paused: false,
+    isLive: false,
+    songUrl: "https://music.youtube.com/watch?v=obLSGG-oEyw",
+  };
+
+  // Livestreams must be ignored
+  await client.onPlaybackState({ ...baseTrack, isLive: true });
+  assert.equal(calls.length, 0);
+
+  // Start playing (0s)
+  await client.onPlaybackState(baseTrack);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.listen_type, "playing_now");
+  assert.match(calls[0].ua, /YTM-Desktop-by-Rika\/1\.2\.5/);
+
+  // Play 5s then pause
+  clock += 5_000;
+  await client.onPlaybackState({ ...baseTrack, paused: true });
+
+  // Stay paused for 5 full minutes, then resume — paused duration must NOT count toward scrobble
+  clock += 300_000;
+  await client.onPlaybackState({ ...baseTrack, paused: false });
+  assert.equal(
+    calls.filter((c) => c.body.listen_type === "single").length,
+    0,
+    "must not falsely scrobble after long pause"
+  );
+
+  // Play 80s more -> crosses 50% threshold (85s/160s); first attempt fails (503) and must retry on next tick
+  clock += 80_000;
+  await client.onPlaybackState({ ...baseTrack, paused: false });
+  assert.equal(calls.filter((c) => c.body.listen_type === "single").length, 1);
+
+  clock += 5_000;
+  await client.onPlaybackState({ ...baseTrack, paused: false });
+  assert.equal(
+    calls.filter((c) => c.body.listen_type === "single").length,
+    2,
+    "failed scrobble should roll back and retry on next tick"
+  );
+
+  // Further ticks must NOT double-scrobble after success
+  clock += 10_000;
+  await client.onPlaybackState({ ...baseTrack, paused: false });
+  assert.equal(calls.filter((c) => c.body.listen_type === "single").length, 2);
+});
+
+test("bridge manager cleans orphans strictly by stageDir path, runs idle/stale watchdog, and resets cleanly", async () => {
+  if (process.platform === "win32") {
+    const execCalls = [];
+    const res = await cleanupOrphanBridges("C:\\Users\\Test\\AppData\\ytm-desktop\\bridge", {
+      excludePid: 2222,
+      execFn: async (cmd, args, opts) => {
+        execCalls.push({ cmd, args, target: opts && opts.env && opts.env.YTM_BRIDGE_TARGET });
+        if (cmd === "powershell.exe") return { err: null, stdout: "1111\r\n2222\r\n3333\r\n", stderr: "" };
+        return { err: null, stdout: "", stderr: "" };
+      },
+    });
+    assert.deepEqual(res.killed, [1111, 3333]);
+    assert.equal(execCalls[0].target, path.resolve("C:\\Users\\Test\\AppData\\ytm-desktop\\bridge", "ytm_bridge.exe").toLowerCase());
+    assert.equal(execCalls.filter((c) => c.cmd === "taskkill").length, 2);
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-bridge-wd-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123"}');
+
+  const mockScript = path.join(root, "mock-wd.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    function writeMsg(obj) {
+      const body = Buffer.from(JSON.stringify(obj), "utf8");
+      const hdr = Buffer.alloc(4);
+      hdr.writeUInt32LE(body.length, 0);
+      process.stdout.write(Buffer.concat([hdr, body]));
+    }
+    writeMsg({ type: "READY", version: "1.4.0", tunnelUrl: null, master: true });
+    let buf = Buffer.alloc(0);
+    process.stdin.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 4) {
+        const len = buf.readUInt32LE(0);
+        if (buf.length < 4 + len) break;
+        const msg = JSON.parse(buf.subarray(4, 4 + len).toString("utf8"));
+        buf = buf.subarray(4 + len);
+        if (msg.type === "PING") writeMsg({ type: "PONG", tunnelUrl: null });
+        else writeMsg({ type: "OK" });
+      }
+    });
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+
+  let clock = 100_000;
+  let syncCalls = 0;
+  let orphanSweeps = 0;
+  const sentTypes = [];
+  const mgr = createBridgeManager({
+    sourceDir: src,
+    stageDir: stage,
+    now: () => clock,
+    watchdogIntervalMs: 0, // driven manually in test
+    pausedClearAfterMs: 15_000,
+    staleSyncAfterMs: 90_000,
+    staleClearAfterMs: 180_000,
+    cleanupOrphansFn: async () => {
+      orphanSweeps += 1;
+      return { killed: [] };
+    },
+    onRequestSync: () => {
+      syncCalls += 1;
+    },
+    spawnFn: (_exe, _args, opts) => {
+      const p = spawn(process.execPath, [mockScript], opts);
+      const origWrite = p.stdin.write.bind(p.stdin);
+      p.stdin.write = (buf, ...rest) => {
+        try {
+          sentTypes.push(JSON.parse(buf.subarray(4).toString("utf8")).type);
+        } catch (_) {}
+        return origWrite(buf, ...rest);
+      };
+      return p;
+    },
+  });
+
+  try {
+    mgr.syncSettings({ rpcEnabled: true, showPaused: false, listenAlong: false });
+    mgr.start();
+    await waitFor(() => mgr.getStatus().connected);
+    assert.equal(orphanSweeps, 1);
+
+    // Paused track with showPaused=false should trigger CLEAR after pausedClearAfterMs
+    sentTypes.length = 0;
+    mgr.sendUpdate({ type: "STATE", title: "Paused Track", paused: true });
+    clock += 20_000;
+    mgr.runWatchdogTick();
+    assert.ok(sentTypes.includes("CLEAR"), "expected watchdog CLEAR for long-paused track");
+
+    // Stale playing track should request sync at 90s and CLEAR at 180s
+    sentTypes.length = 0;
+    mgr.sendUpdate({ type: "STATE", title: "Playing Track", paused: false });
+    clock += 95_000;
+    mgr.runWatchdogTick();
+    assert.equal(syncCalls, 1, "expected FORCE_SYNC request on stale playback");
+    assert.equal(sentTypes.includes("CLEAR"), false);
+
+    clock += 90_000;
+    mgr.runWatchdogTick();
+    assert.ok(sentTypes.includes("CLEAR"), "expected CLEAR after prolonged stale playback");
+
+    // onSystemResume should PING and request sync
+    sentTypes.length = 0;
+    mgr.onSystemResume();
+    assert.ok(sentTypes.includes("PING"));
+    assert.equal(syncCalls, 2);
+
+    // reset() runs orphan sweep and reconnects fresh
+    await mgr.reset();
+    await waitFor(() => mgr.getStatus().connected);
+    assert.equal(orphanSweeps, 2);
+  } finally {
+    await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("adblocker refreshes stale filter cache past TTL, falls back safely when offline, and swallows cosmetic CSP errors", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-adb-"));
+  const cachePath = path.join(dir, "adblocker-ads.bin");
+  fs.writeFileSync(cachePath, Buffer.from("OLD_CACHE"));
+  // Backdate mtime by 10 days
+  const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+  fs.utimesSync(cachePath, tenDaysAgo, tenDaysAgo);
+
+  let failFresh = false;
+  let freshCalls = 0;
+  let cachedCalls = 0;
+
+  function makeMockBlocker(label) {
+    return {
+      label,
+      enabled: false,
+      serialize: () => Buffer.from("FRESH_CACHE"),
+      onBeforeRequest: (_d, cb) => cb({}),
+      onHeadersReceived: (_d, cb) => cb({}),
+      onInjectCosmeticFilters: async () => {
+        throw new Error("Trusted Types CSP rejected script");
+      },
+      enableBlockingInSession() { this.enabled = true; },
+      disableBlockingInSession() { this.enabled = false; },
+      isBlockingEnabled() { return this.enabled; },
+    };
+  }
+
+  const MockBlocker = {
+    async fromPrebuiltAdsOnly(_fetchFn, caching) {
+      if (!caching) {
+        freshCalls += 1;
+        if (failFresh) throw new Error("ENOTFOUND");
+        return makeMockBlocker("fresh");
+      }
+      cachedCalls += 1;
+      await caching.read(caching.path);
+      return makeMockBlocker("cached");
+    },
+  };
+
+  try {
+    // 1. Offline refresh failure falls back cleanly to old cache
+    failFresh = true;
+    const offlineAb = createAdblocker({ cachePath, blockerClass: MockBlocker });
+    assert.equal(await offlineAb.init({}, true), true);
+    assert.equal(freshCalls, 1);
+    assert.equal(cachedCalls, 1);
+    assert.equal(fs.readFileSync(cachePath, "utf8"), "OLD_CACHE");
+
+    // 2. Online stale refresh replaces cache atomically
+    failFresh = false;
+    const onlineAb = createAdblocker({ cachePath, blockerClass: MockBlocker });
+    assert.equal(await onlineAb.init({}, true), true);
+    assert.equal(freshCalls, 2);
+    assert.equal(fs.readFileSync(cachePath, "utf8"), "FRESH_CACHE");
+
+    // 3. Fresh cache (< 7d) skips refresh
+    const freshAb = createAdblocker({ cachePath, blockerClass: MockBlocker });
+    assert.equal(await freshAb.init({}, true), true);
+    assert.equal(freshCalls, 2, "fresh cache must not trigger redundant network fetch");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("playlist importer resolves watch_videos redirect into native music.youtube.com queue and times out hung searches", async () => {
+  const resolved = await resolveWatchVideosToYtmUrl(
+    "https://www.youtube.com/watch_videos?video_ids=obLSGG-oEyw,dQw4w9WgXcQ",
+    {
+      fetchFn: async () => ({
+        status: 303,
+        headers: new Headers({
+          location: "https://www.youtube.com/watch?v=obLSGG-oEyw&list=TLGGabc123456789",
+        }),
+      }),
+    }
+  );
+  assert.equal(resolved, "https://music.youtube.com/watch?v=obLSGG-oEyw&list=TLGGabc123456789");
+
+  // Network error still falls back to music.youtube.com (never www.youtube.com)
+  const fallback = await resolveWatchVideosToYtmUrl(
+    "https://www.youtube.com/watch_videos?video_ids=obLSGG-oEyw,dQw4w9WgXcQ",
+    {
+      fetchFn: async () => {
+        throw new Error("offline");
+      },
+    }
+  );
+  assert.equal(fallback, "https://music.youtube.com/watch?v=obLSGG-oEyw");
+
+  // Single track skips network redirect completely
+  const single = await resolveWatchVideosToYtmUrl(
+    "https://www.youtube.com/watch_videos?video_ids=obLSGG-oEyw",
+    {
+      fetchFn: async () => {
+        throw new Error("should not fetch");
+      },
+    }
+  );
+  assert.equal(single, "https://music.youtube.com/watch?v=obLSGG-oEyw");
+
+  // Per-request timeout prevents hung searches from stalling import
+  const importer = createPlaylistImporter({
+    requestTimeoutMs: 40,
+    fetchFn: async (_url, opts) =>
+      new Promise((_resolve, reject) => {
+        opts.signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  });
+  const res = await importer.resolveTracks([{ title: "Slow Song", artist: "Test", query: "Slow Song" }]);
+  assert.equal(res.done, 1);
+  assert.equal(res.matched, 0);
+});
+
+test("updater retryDownload retries a failed verified download in-app instead of requiring browser fallback", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-upd-retry-"));
+  const payload = Buffer.alloc(64_000, 0x77);
+  const sha = crypto.createHash("sha256").update(payload).digest("hex");
+  const installerUrl =
+    "https://github.com/Rikaremu/ytm-desktop/releases/download/v1.2.5/YTM.Desktop.by.Rika.Setup.1.2.5.exe";
+  let downloadAttempt = 0;
+
+  try {
+    const checker = createUpdateChecker({
+      currentVersion: "1.2.4",
+      downloadDir: dir,
+      retryDelayMs: 60_000,
+      fetchFn: async (url) => {
+        if (url === RELEASES_API_URL) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              tag_name: "v1.2.5",
+              name: "v1.2.5",
+              html_url: "https://github.com/Rikaremu/ytm-desktop/releases/tag/v1.2.5",
+              assets: [
+                {
+                  name: "YTM.Desktop.by.Rika.Setup.1.2.5.exe",
+                  browser_download_url: installerUrl,
+                  size: payload.length,
+                  digest: `sha256:${sha}`,
+                },
+              ],
+            }),
+          };
+        }
+        downloadAttempt += 1;
+        if (downloadAttempt === 1) {
+          throw new Error("ECONNRESET");
+        }
+        const stream = new ReadableStream({
+          start(c) {
+            c.enqueue(payload);
+            c.close();
+          },
+        });
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-length": String(payload.length) }),
+          body: stream,
+        };
+      },
+    });
+
+    await checker.checkNow();
+    await checker.waitForDownload();
+    assert.equal(checker.getStatus().ready, false);
+    assert.match(checker.getStatus().error || "", /ECONNRESET/);
+
+    // Clicking Retry starts verified in-app download and succeeds
+    assert.equal(checker.retryDownload(), true);
+    await checker.waitForDownload();
+    assert.equal(checker.getStatus().ready, true);
+    assert.equal(checker.getStatus().error, null);
+    checker.stop();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("window-bounds-core clamps bounds to monitor workArea, formats live title, validates song links, and clamps zoom", () => {
+  assert.equal(clampZoomFactor(1), 1);
+  assert.equal(clampZoomFactor(0.2), 0.7);
+  assert.equal(clampZoomFactor(3.0), 1.5);
+  assert.equal(clampZoomFactor(1.14), 1.1);
+
+  assert.equal(normalizeWindowBounds(null), null);
+  assert.deepEqual(normalizeWindowBounds({ width: 500, height: 300, x: 100, y: 50, maximized: true }), {
+    width: 780,
+    height: 520,
+    x: 100,
+    y: 50,
+    maximized: true,
+  });
+
+  // Off-screen coordinates (unplugged second monitor) recenter safely into workArea
+  const fitted = fitBoundsToWorkArea(
+    { width: 1200, height: 800, x: 3500, y: 100, maximized: false },
+    { x: 0, y: 0, width: 1920, height: 1040 }
+  );
+  assert.equal(fitted.x, 360);
+  assert.equal(fitted.y, 120);
+
+  // Oversized saved window shrinks to monitor workArea
+  const shrunk = fitBoundsToWorkArea(
+    { width: 2560, height: 1440, x: 10, y: 10, maximized: false },
+    { x: 0, y: 0, width: 1366, height: 728 }
+  );
+  assert.equal(shrunk.width, 1366);
+  assert.equal(shrunk.height, 728);
+
+  assert.equal(formatWindowTitle(null), "YTM Desktop by Rika");
+  assert.equal(
+    formatWindowTitle({ type: "STATE", title: "Lover Girl", artist: "Laufey", paused: true }),
+    "YTM Desktop by Rika"
+  );
+  assert.equal(
+    formatWindowTitle({ type: "STATE", title: "Lover Girl", artist: "Laufey", paused: false }),
+    "Lover Girl — Laufey · YTM Desktop by Rika"
+  );
+
+  assert.equal(buildCleanSongUrl("obLSGG-oEyw"), "https://music.youtube.com/watch?v=obLSGG-oEyw");
+  assert.equal(buildCleanSongUrl("bad"), null);
+
+  const s = normalizeSettings({ zoomFactor: 1.2, windowBounds: { width: 1100, height: 700, x: 50, y: 50 } });
+  assert.equal(s.zoomFactor, 1.2);
+  assert.deepEqual(s.windowBounds, { width: 1100, height: 700, x: 50, y: 50, maximized: false });
+  const ytm = pickYtmSettings(s);
+  assert.equal("windowBounds" in ytm, false);
+  assert.equal("zoomFactor" in ytm, false);
+});
+
+test("lyrics HTML contains all getElementById references used in lyrics.js", () => {
+  const root = path.resolve(__dirname, "..");
+  const html = fs.readFileSync(path.join(root, "src/renderer/lyrics/index.html"), "utf8");
+  const js = fs.readFileSync(path.join(root, "src/renderer/lyrics/lyrics.js"), "utf8");
+  const ids = [...js.matchAll(/getElementById\("([^"]+)"\)/g)].map((m) => m[1]);
+  const missing = ids.filter((id) => !html.includes(`id="${id}"`));
+  assert.deepEqual(missing, [], "Missing DOM IDs in src/renderer/lyrics/index.html");
+});

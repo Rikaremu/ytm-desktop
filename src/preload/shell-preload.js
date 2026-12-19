@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("shellApi", {
   getSleepTimer: () => ipcRenderer.invoke(IPC.SLEEP_TIMER_GET),
   getYtmUrlState: () => ipcRenderer.invoke(IPC.YTM_URL_GET),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
+  copyText: (str) => ipcRenderer.invoke(IPC.COPY_TEXT, str),
   getLyrics: (query) => ipcRenderer.invoke(IPC.LYRICS_GET, query),
   findActiveLineIndex,
   onVolumeState: (cb) => {

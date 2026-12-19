@@ -188,9 +188,43 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 14px;
+  gap: 6px;
+  padding: 7px 12px;
   border-top: 1px solid #1b1b1f;
   background: #0b0b0d;
   font-size: 10px;
   color: #606068;
+}
+
+.offset-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.offset-btn,
+.offset-val {
+  border: 1px solid #26262c;
+  border-radius: 4px;
+  background: #141418;
+  color: #a4a4ae;
+  font: 600 9.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: 3px 5px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.offset-btn:hover,
+.offset-val:hover {
+  background: #222228;
+  color: #fff;
+  border-color: #3a3a44;
+}
+
+.offset-val.active {
+  color: #ff6b6b;
+  border-color: #4d2222;
+  background: #221313;
 }

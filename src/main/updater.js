@@ -40,6 +40,7 @@ function createUpdateChecker({
   let downloadInFlight = null;
   let installerPath = null; // kept private: the renderer never sees filesystem paths
   let readyVersion = null;
+  let lastRelease = null;
 
   const state = {
     currentVersion: String(currentVersion || "1.0.0"),
@@ -206,11 +207,13 @@ function createUpdateChecker({
     }
 
     if (release && isNewerVersion(state.currentVersion, release.version)) {
+      lastRelease = release;
       state.available = true;
       state.latestVersion = release.version;
       state.releaseUrl = release.releaseUrl;
       state.downloadUrl = release.downloadUrl;
     } else if (!state.networkError) {
+      lastRelease = null;
       state.available = false;
       state.latestVersion = release ? release.version : null;
       state.releaseUrl = release ? release.releaseUrl : null;
@@ -253,6 +256,22 @@ function createUpdateChecker({
 
   async function waitForDownload() {
     if (downloadInFlight) await downloadInFlight;
+  }
+
+  function retryDownload() {
+    if (downloadInFlight) return true;
+    if (state.ready) return false;
+    if (
+      downloadDir &&
+      lastRelease &&
+      state.available &&
+      lastRelease.downloadUrl &&
+      lastRelease.sha256
+    ) {
+      startDownload(lastRelease);
+      return true;
+    }
+    return false;
   }
 
   // Quits the app first and launches the installer only after the process has exited, so the
@@ -308,6 +327,7 @@ function createUpdateChecker({
     start,
     stop,
     checkNow,
+    retryDownload,
     waitForDownload,
     installAndQuit,
     getStatus: () => ({ ...state }),

@@ -8,18 +8,45 @@ const lyricsEmpty = document.getElementById("lyrics-empty");
 const lyricsLinesEl = document.getElementById("lyrics-lines");
 const lyricsPlainEl = document.getElementById("lyrics-plain");
 const ftrHint = document.getElementById("ftr-hint");
+const offsetControls = document.getElementById("offset-controls");
+const btnOffsetMinus = document.getElementById("btn-offset-minus");
+const btnOffsetReset = document.getElementById("btn-offset-reset");
+const btnOffsetPlus = document.getElementById("btn-offset-plus");
 
 document.getElementById("btn-close-lyrics").addEventListener("click", () => {
   window.lyricsApi.close();
 });
 
+const MAX_OFFSET_SEC = 15;
+const OFFSET_STEP_SEC = 0.5;
+
 let latestState = null;
 let latestStateAt = 0;
 let currentTrackKey = "";
+let loadedBaseKey = "";
+let loadedSynced = false;
+let lyricOffsetSec = 0;
 let syncedLines = [];
 let lineButtons = [];
 let activeIdx = -1;
 let userScrolledUntil = 0;
+
+function renderOffsetBadge() {
+  const sign = lyricOffsetSec > 0 ? "+" : "";
+  btnOffsetReset.textContent = `${sign}${lyricOffsetSec.toFixed(1)}s`;
+  btnOffsetReset.classList.toggle("active", Math.abs(lyricOffsetSec) > 0.01);
+}
+
+function setLyricOffset(nextSec) {
+  const clamped = Math.max(-MAX_OFFSET_SEC, Math.min(MAX_OFFSET_SEC, Math.round(nextSec * 2) / 2));
+  lyricOffsetSec = Object.is(clamped, -0) ? 0 : clamped;
+  renderOffsetBadge();
+  tickHighlight(true);
+}
+
+btnOffsetMinus.addEventListener("click", () => setLyricOffset(lyricOffsetSec - OFFSET_STEP_SEC));
+btnOffsetPlus.addEventListener("click", () => setLyricOffset(lyricOffsetSec + OFFSET_STEP_SEC));
+btnOffsetReset.addEventListener("click", () => setLyricOffset(0));
 
 lyricsBody.addEventListener("wheel", () => {
   userScrolledUntil = Date.now() + 4500;
@@ -41,6 +68,7 @@ function showMessage(msg) {
   lyricsBadge.classList.add("hidden");
   lyricsLinesEl.classList.add("hidden");
   lyricsPlainEl.classList.add("hidden");
+  offsetControls.classList.add("hidden");
   lyricsEmpty.textContent = msg;
   lyricsEmpty.classList.remove("hidden");
   ftrHint.textContent = "";
@@ -58,7 +86,7 @@ function renderSyncedLines(lines) {
     btn.textContent = line.text;
     btn.addEventListener("click", () => {
       userScrolledUntil = 0;
-      window.lyricsApi.seekTo(line.timeSec);
+      window.lyricsApi.seekTo(Math.max(0, line.timeSec - lyricOffsetSec));
     });
     lyricsLinesEl.appendChild(btn);
     lineButtons.push(btn);
@@ -69,7 +97,9 @@ function renderSyncedLines(lines) {
   lyricsEmpty.classList.add("hidden");
   lyricsPlainEl.classList.add("hidden");
   lyricsLinesEl.classList.remove("hidden");
-  ftrHint.textContent = "Click any synced line to seek";
+  offsetControls.classList.remove("hidden");
+  renderOffsetBadge();
+  ftrHint.textContent = "Click line to seek";
   lyricsBody.scrollTop = 0;
   tickHighlight(true);
 }
@@ -83,6 +113,7 @@ function renderPlainLyrics(text) {
   lyricsBadge.className = "badge plain-badge";
   lyricsEmpty.classList.add("hidden");
   lyricsLinesEl.classList.add("hidden");
+  offsetControls.classList.add("hidden");
   lyricsPlainEl.classList.remove("hidden");
   ftrHint.textContent = "Unsynced lyrics";
   lyricsBody.scrollTop = 0;
@@ -90,7 +121,8 @@ function renderPlainLyrics(text) {
 
 function tickHighlight(forceScroll = false) {
   if (syncedLines.length === 0 || !latestState) return;
-  const nextIdx = window.lyricsApi.findActiveLineIndex(syncedLines, liveCurrentTime());
+  const adjustedTime = Math.max(0, liveCurrentTime() + lyricOffsetSec);
+  const nextIdx = window.lyricsApi.findActiveLineIndex(syncedLines, adjustedTime);
   if (nextIdx === activeIdx && !forceScroll) return;
 
   activeIdx = nextIdx;
@@ -106,9 +138,20 @@ function tickHighlight(forceScroll = false) {
 }
 
 async function loadLyricsForTrack(state) {
-  const key = `${state.videoId || ""}::${state.title || ""}::${state.artist || ""}`;
+  const durBucket = state.duration > 0 ? Math.round(state.duration) : 0;
+  const baseKey = `${state.videoId || ""}::${state.title || ""}::${state.artist || ""}`;
+  const key = `${baseKey}::${durBucket}`;
   if (key === currentTrackKey) return;
+  if (loadedSynced && loadedBaseKey === baseKey) return;
+
+  const trackChanged = baseKey !== loadedBaseKey;
   currentTrackKey = key;
+  loadedBaseKey = baseKey;
+  loadedSynced = false;
+  if (trackChanged) {
+    lyricOffsetSec = 0;
+    renderOffsetBadge();
+  }
 
   lyricsTitle.textContent = state.title || "Untitled";
   lyricsArtist.textContent = state.artist || "YouTube Music";
@@ -137,6 +180,7 @@ async function loadLyricsForTrack(state) {
     return;
   }
   if (res.synced && Array.isArray(res.lines) && res.lines.length > 0) {
+    loadedSynced = true;
     renderSyncedLines(res.lines);
   } else if (res.plain) {
     renderPlainLyrics(res.plain);
@@ -150,6 +194,9 @@ window.lyricsApi.onState((state) => {
   latestStateAt = Date.now();
   if (!state || !state.title) {
     currentTrackKey = "";
+    loadedBaseKey = "";
+    loadedSynced = false;
+    lyricOffsetSec = 0;
     lyricsTitle.textContent = "Nothing playing";
     lyricsArtist.textContent = "Play a track to load synced lyrics";
     showMessage("Play a song on YouTube Music to see live karaoke lyrics here.");

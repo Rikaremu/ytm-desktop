@@ -4,6 +4,41 @@ const { parseTrackList, buildWatchVideosUrl } = require("../shared/playlist-impo
 
 const YTM_SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+const PLAYLIST_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+const WATCH_VIDEOS_RE = /^https:\/\/www\.youtube\.com\/watch_videos\?video_ids=([a-zA-Z0-9_,-]+)$/;
+
+// Resolves YouTube's anonymous watch_videos queue redirect (303 -> /watch?v=...&list=TLGG...)
+// into a native music.youtube.com queue URL so users never leave YouTube Music.
+async function resolveWatchVideosToYtmUrl(watchVideosUrl, { fetchFn = globalThis.fetch } = {}) {
+  const m = typeof watchVideosUrl === "string" ? watchVideosUrl.match(WATCH_VIDEOS_RE) : null;
+  if (!m) return null;
+  const ids = m[1].split(",").filter((id) => VIDEO_ID_RE.test(id));
+  if (ids.length === 0) return null;
+  const fallbackUrl = `https://music.youtube.com/watch?v=${ids[0]}`;
+  if (ids.length === 1) return fallbackUrl;
+
+  try {
+    const res = await fetchFn(watchVideosUrl, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+    });
+    const loc = res && res.headers && typeof res.headers.get === "function"
+      ? res.headers.get("location")
+      : null;
+    if (loc) {
+      const target = new URL(loc, "https://www.youtube.com");
+      const v = target.searchParams.get("v");
+      const list = target.searchParams.get("list");
+      const validV = v && VIDEO_ID_RE.test(v) ? v : ids[0];
+      if (list && PLAYLIST_ID_RE.test(list)) {
+        return `https://music.youtube.com/watch?v=${validV}&list=${encodeURIComponent(list)}`;
+      }
+      return `https://music.youtube.com/watch?v=${validV}`;
+    }
+  } catch (_) {}
+  return fallbackUrl;
+}
 
 function extractFirstVideoIdFromSearch(node, depth = 0) {
   if (!node || typeof node !== "object" || depth > 22) return null;
@@ -25,7 +60,11 @@ function extractFirstVideoIdFromSearch(node, depth = 0) {
   return null;
 }
 
-function createPlaylistImporter({ fetchFn = globalThis.fetch, onProgress } = {}) {
+function createPlaylistImporter({
+  fetchFn = globalThis.fetch,
+  onProgress,
+  requestTimeoutMs = 10_000,
+} = {}) {
   let controller = null;
 
   function emit(state) {
@@ -43,6 +82,11 @@ function createPlaylistImporter({ fetchFn = globalThis.fetch, onProgress } = {})
 
   async function searchOne(query, signal) {
     try {
+      const timeoutSig = AbortSignal.timeout(requestTimeoutMs);
+      const reqSignal =
+        signal && typeof AbortSignal.any === "function"
+          ? AbortSignal.any([signal, timeoutSig])
+          : signal || timeoutSig;
       const res = await fetchFn(YTM_SEARCH_URL, {
         method: "POST",
         headers: {
@@ -60,7 +104,7 @@ function createPlaylistImporter({ fetchFn = globalThis.fetch, onProgress } = {})
             },
           },
         }),
-        signal,
+        signal: reqSignal,
       });
       if (!res.ok) return null;
       const data = await res.json();
@@ -130,5 +174,6 @@ function createPlaylistImporter({ fetchFn = globalThis.fetch, onProgress } = {})
 
 module.exports = {
   extractFirstVideoIdFromSearch,
+  resolveWatchVideosToYtmUrl,
   createPlaylistImporter,
 };

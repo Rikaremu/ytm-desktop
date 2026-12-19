@@ -14,11 +14,16 @@ function createOsIntegration({
   onToggleShow,
   onToggleMini,
   onToggleRpc,
+  onCopySongLink,
+  onResetRpc,
+  onCheckUpdates,
   onQuit,
 }) {
   let tray = null;
   let lastState = null;
   let lastNotifiedKey = "";
+  let lastThumbarPlaying = null;
+  let lastTraySig = "";
   let thumbarTimers = [];
   let registeredHotkeys = [];
 
@@ -37,6 +42,7 @@ function createOsIntegration({
     const win = getMainWindow();
     if (!win || win.isDestroyed() || process.platform !== "win32") return false;
     const isPlaying = Boolean(lastState && !lastState.paused);
+    lastThumbarPlaying = isPlaying;
     try {
       return Boolean(
         win.setThumbarButtons([
@@ -73,10 +79,25 @@ function createOsIntegration({
     }
   }
 
-  function rebuildTrayMenu() {
+  function computeTraySignature(settings) {
+    const title = (lastState && lastState.title) || "";
+    const artist = (lastState && lastState.artist) || "";
+    const paused = Boolean(!lastState || lastState.paused);
+    const hasLink = Boolean(lastState && lastState.videoId);
+    const rpcOn = Boolean(settings && settings.rpcEnabled);
+    const mini = Boolean(typeof isMiniMode === "function" && isMiniMode());
+    return `${title}\0${artist}\0${paused ? 1 : 0}\0${hasLink ? 1 : 0}\0${rpcOn ? 1 : 0}\0${mini ? 1 : 0}`;
+  }
+
+  function rebuildTrayMenu(force = true) {
     if (!tray) return;
     const settings = getSettings();
+    const sig = computeTraySignature(settings);
+    if (!force && sig === lastTraySig) return;
+    lastTraySig = sig;
+
     const isPlaying = Boolean(lastState && !lastState.paused);
+    const hasLink = Boolean(lastState && lastState.videoId);
     const nowPlaying = lastState && lastState.title
       ? `${lastState.title}${lastState.artist ? " — " + lastState.artist : ""}`.slice(0, 56)
       : "Not playing";
@@ -87,6 +108,13 @@ function createOsIntegration({
       { label: isPlaying ? "Pause" : "Play", click: () => onPlayerCommand({ type: "PLAYPAUSE" }) },
       { label: "Next Track", click: () => onPlayerCommand({ type: "NEXT" }) },
       { label: "Previous Track", click: () => onPlayerCommand({ type: "PREV" }) },
+      {
+        label: "Copy Song Link",
+        enabled: hasLink,
+        click: () => {
+          if (typeof onCopySongLink === "function" && lastState) onCopySongLink(lastState);
+        },
+      },
       { type: "separator" },
       { label: "Show / Hide Window", click: onToggleShow },
       {
@@ -98,6 +126,18 @@ function createOsIntegration({
         type: "checkbox",
         checked: Boolean(settings.rpcEnabled),
         click: () => onToggleRpc(),
+      },
+      {
+        label: "Reset Discord RPC",
+        click: () => {
+          if (typeof onResetRpc === "function") onResetRpc();
+        },
+      },
+      {
+        label: "Check for Updates",
+        click: () => {
+          if (typeof onCheckUpdates === "function") onCheckUpdates();
+        },
       },
       { type: "separator" },
       { label: "Quit YTM Desktop by Rika", click: onQuit },
@@ -118,13 +158,16 @@ function createOsIntegration({
         : iconApp.resize({ width: 16, height: 16 });
     tray = new Tray(trayIcon);
     tray.on("click", onToggleShow);
-    rebuildTrayMenu();
+    rebuildTrayMenu(true);
   }
 
   function updatePlaybackState(state) {
     lastState = state && state.type === "STATE" ? state : null;
-    applyThumbar();
-    rebuildTrayMenu();
+    const isPlaying = Boolean(lastState && !lastState.paused);
+    if (isPlaying !== lastThumbarPlaying) {
+      applyThumbar();
+    }
+    rebuildTrayMenu(false);
   }
 
   function showTrackNotification(state) {

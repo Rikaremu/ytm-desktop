@@ -6,6 +6,7 @@ const { clampVolumeStep } = require("./volume-core");
 const { clampPlaybackRate } = require("./speed-core");
 const { DEFAULT_COMPANION_PORT, clampCompanionPort } = require("./companion-api-core");
 const { DEFAULT_HOTKEYS, normalizeHotkeys } = require("./hotkeys-core");
+const { clampZoomFactor, normalizeWindowBounds } = require("./window-bounds-core");
 
 const VALID_THEMES = new Set(Object.keys(THEME_PRESETS));
 const VALID_SB_CATS = new Set(SPONSORBLOCK_CATEGORIES);
@@ -45,6 +46,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   startMinimized: false,
   theme: "default",
   customCss: "",
+  zoomFactor: 1,
+  windowBounds: null,
   eq: Object.freeze({
     enabled: false,
     preset: "flat",
@@ -174,6 +177,8 @@ function normalizeSettings(raw) {
     startMinimized: Boolean(src.startMinimized),
     theme: VALID_THEMES.has(rawTheme) ? rawTheme : "default",
     customCss: typeof src.customCss === "string" ? src.customCss.slice(0, 65536) : "",
+    zoomFactor: clampZoomFactor(src.zoomFactor ?? DEFAULT_SETTINGS.zoomFactor),
+    windowBounds: normalizeWindowBounds(src.windowBounds),
     eq: normalizeEq(src.eq),
     lastfm: normalizeLastFm(src.lastfm),
     listenbrainz: normalizeListenBrainz(src.listenbrainz),

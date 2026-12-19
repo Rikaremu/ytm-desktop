@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 
 const MAX_FRAME_BYTES = 1_048_576; // 1 MB native messaging frame cap
 const CUSTOM_HOST_RE =
@@ -145,22 +145,90 @@ function readTunnelUrlFile(stageDir) {
   }
 }
 
+function execFileAsync(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    try {
+      execFile(cmd, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
+        resolve({ err, stdout: String(stdout || ""), stderr: String(stderr || "") });
+      });
+    } catch (err) {
+      resolve({ err, stdout: "", stderr: "" });
+    }
+  });
+}
+
+// Terminates ONLY orphaned ytm_bridge.exe processes launched from this app's own stageDir,
+// never touching browser-extension bridges installed elsewhere.
+async function cleanupOrphanBridges(stageDir, { excludePid = null, execFn = execFileAsync } = {}) {
+  if (process.platform !== "win32" || !stageDir) return { killed: [] };
+  const targetExe = path.resolve(stageDir, "ytm_bridge.exe").toLowerCase();
+  const psScript =
+    "$t = $env:YTM_BRIDGE_TARGET; " +
+    "Get-CimInstance Win32_Process -Filter \"Name='ytm_bridge.exe'\" -ErrorAction SilentlyContinue | " +
+    "Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant() -eq $t } | " +
+    "ForEach-Object { $_.ProcessId }";
+
+  const { stdout } = await execFn(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", psScript],
+    {
+      timeout: 3500,
+      env: { ...process.env, YTM_BRIDGE_TARGET: targetExe },
+    }
+  );
+
+  const pids = stdout
+    .split(/\r?\n/)
+    .map((line) => parseInt(line.trim(), 10))
+    .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== excludePid && pid !== process.pid);
+
+  const killed = [];
+  for (const pid of pids) {
+    const res = await execFn("taskkill", ["/PID", String(pid), "/T", "/F"], { timeout: 2500 });
+    if (!res.err) killed.push(pid);
+  }
+  return { killed };
+}
+
 function createBridgeManager({
   sourceDir,
   stageDir,
   spawnFn = spawn,
+  cleanupOrphansFn = null,
   onStatus,
+  onRequestSync = null,
+  now = Date.now,
   pollIntervalMs = 1000,
   maxPollTicks = 45,
   tunnelRetryAfterTicks = 15,
+  watchdogIntervalMs = 30_000,
+  pausedClearAfterMs = 15_000,
+  staleSyncAfterMs = 90_000,
+  staleClearAfterMs = 180_000,
 }) {
+  const runOrphanCleanup =
+    typeof cleanupOrphansFn === "function"
+      ? cleanupOrphansFn
+      : spawnFn === spawn
+        ? cleanupOrphanBridges
+        : async () => ({ killed: [] });
+
   let child = null;
+  let starting = false;
+  let resetting = false;
   let stopping = false;
   let reconnectTimer = null;
   let tunnelPollTimer = null;
+  let watchdogTimer = null;
+  let resetSyncTimer = null;
   let reconnectDelayMs = 2000;
   let lastSettings = null;
   let lastState = null;
+  let lastStateAt = 0;
+  let pausedSinceMs = 0;
+  let clearedIdle = false;
+  let syncRequestedForStateAt = 0;
+  let didInitialOrphanSweep = false;
 
   const status = {
     connected: false,
@@ -174,6 +242,55 @@ function createBridgeManager({
     if (typeof onStatus === "function") {
       onStatus({ ...status });
     }
+  }
+
+  function stopWatchdog() {
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
+
+  function runWatchdogTick() {
+    if (!status.connected || !child || !lastState) return;
+    const tNow = now();
+    if (lastSettings && !lastSettings.rpcEnabled) {
+      if (!clearedIdle) {
+        send({ type: "CLEAR" });
+        clearedIdle = true;
+      }
+      return;
+    }
+
+    if (lastState.paused && !(lastSettings && lastSettings.showPaused)) {
+      if (pausedSinceMs > 0 && tNow - pausedSinceMs >= pausedClearAfterMs && !clearedIdle) {
+        send({ type: "CLEAR" });
+        clearedIdle = true;
+      }
+      return;
+    }
+
+    if (lastStateAt > 0 && !lastState.paused) {
+      const ageMs = tNow - lastStateAt;
+      if (ageMs >= staleClearAfterMs && !clearedIdle) {
+        send({ type: "CLEAR" });
+        clearedIdle = true;
+      } else if (
+        ageMs >= staleSyncAfterMs &&
+        syncRequestedForStateAt !== lastStateAt &&
+        typeof onRequestSync === "function"
+      ) {
+        syncRequestedForStateAt = lastStateAt;
+        onRequestSync();
+      }
+    }
+  }
+
+  function startWatchdog() {
+    stopWatchdog();
+    if (watchdogIntervalMs <= 0) return;
+    watchdogTimer = setInterval(runWatchdogTick, watchdogIntervalMs);
+    if (typeof watchdogTimer.unref === "function") watchdogTimer.unref();
   }
 
   function stopTunnelPoll() {
@@ -289,9 +406,19 @@ function createBridgeManager({
         status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
       }
       emitStatus();
+      startWatchdog();
       if (lastSettings) applySettingsToBridge(lastSettings);
       if (lastState && (!lastSettings || lastSettings.rpcEnabled)) {
-        send({ type: "UPDATE", data: lastState });
+        if (lastState.paused && !(lastSettings && lastSettings.showPaused)) {
+          send({ type: "CLEAR" });
+          clearedIdle = true;
+        } else {
+          send({ type: "UPDATE", data: lastState });
+          clearedIdle = false;
+        }
+      } else {
+        send({ type: "CLEAR" });
+        clearedIdle = true;
       }
     } else if (msg.type === "PONG") {
       status.connected = true;
@@ -320,9 +447,8 @@ function createBridgeManager({
     }
   }
 
-  function start() {
-    if (child) return;
-    stopping = false;
+  function spawnBridgeNow() {
+    if (stopping || child) return;
     let staged;
     try {
       staged = stageBridgeFiles(sourceDir, stageDir);
@@ -349,6 +475,7 @@ function createBridgeManager({
     proc.stderr.on("data", () => {}); // drain stderr so child never blocks on pipe buffer
 
     proc.on("error", (err) => {
+      stopWatchdog();
       status.connected = false;
       status.error = err.message;
       if (child === proc) child = null;
@@ -358,11 +485,30 @@ function createBridgeManager({
 
     proc.on("close", () => {
       stopTunnelPoll();
+      stopWatchdog();
       status.connected = false;
       if (child === proc) child = null;
       emitStatus();
       scheduleReconnect();
     });
+  }
+
+  function start() {
+    if (child || starting) return;
+    stopping = false;
+    if (!didInitialOrphanSweep) {
+      didInitialOrphanSweep = true;
+      starting = true;
+      Promise.resolve()
+        .then(() => runOrphanCleanup(stageDir))
+        .catch(() => {})
+        .finally(() => {
+          starting = false;
+          if (!stopping && !child) spawnBridgeNow();
+        });
+      return;
+    }
+    spawnBridgeNow();
   }
 
   function syncSettings(settings) {
@@ -371,28 +517,94 @@ function createBridgeManager({
     applySettingsToBridge(lastSettings);
     if (lastSettings && !lastSettings.rpcEnabled) {
       send({ type: "CLEAR" });
+      clearedIdle = true;
     } else if (lastState) {
-      send({ type: "UPDATE", data: lastState });
+      if (lastState.paused && !(lastSettings && lastSettings.showPaused)) {
+        send({ type: "CLEAR" });
+        clearedIdle = true;
+      } else {
+        send({ type: "UPDATE", data: lastState });
+        clearedIdle = false;
+      }
     }
   }
 
   function sendUpdate(state) {
     lastState = state;
+    lastStateAt = now();
+    syncRequestedForStateAt = 0;
+    clearedIdle = false;
+    if (state && state.paused) {
+      if (pausedSinceMs === 0) pausedSinceMs = lastStateAt;
+    } else {
+      pausedSinceMs = 0;
+    }
     if (lastSettings && !lastSettings.rpcEnabled) return false;
     return send({ type: "UPDATE", data: state });
   }
 
   function sendClear() {
     lastState = null;
+    lastStateAt = 0;
+    pausedSinceMs = 0;
+    syncRequestedForStateAt = 0;
+    clearedIdle = true;
     return send({ type: "CLEAR" });
+  }
+
+  function onSystemResume() {
+    if (stopping) return;
+    if (!child && !starting) {
+      start();
+      return;
+    }
+    if (status.connected) {
+      send({ type: "PING" });
+      retryTunnelIfNeeded();
+      if (typeof onRequestSync === "function") onRequestSync();
+    }
+  }
+
+  async function reset() {
+    if (resetting) return getStatus();
+    resetting = true;
+    try {
+      await stop();
+      status.error = null;
+      status.tunnelUrl = null;
+      reconnectDelayMs = 2000;
+      clearedIdle = false;
+      await Promise.resolve()
+        .then(() => runOrphanCleanup(stageDir))
+        .catch(() => {});
+      stopping = false;
+      didInitialOrphanSweep = true;
+      spawnBridgeNow();
+      if (typeof onRequestSync === "function") {
+        if (resetSyncTimer) clearTimeout(resetSyncTimer);
+        resetSyncTimer = setTimeout(() => {
+          resetSyncTimer = null;
+          if (!stopping) onRequestSync();
+        }, 600);
+        if (typeof resetSyncTimer.unref === "function") resetSyncTimer.unref();
+      }
+      return getStatus();
+    } finally {
+      resetting = false;
+    }
   }
 
   function stop() {
     stopping = true;
     stopTunnelPoll();
+    stopWatchdog();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
+    }
+    if (resetSyncTimer) {
+      clearTimeout(resetSyncTimer);
+      resetSyncTimer = null;
     }
 
     const proc = child;
@@ -437,15 +649,22 @@ function createBridgeManager({
     });
   }
 
+  function getStatus() {
+    return { ...status };
+  }
+
   return {
     start,
     stop,
+    reset,
+    onSystemResume,
+    runWatchdogTick,
     send,
     syncSettings,
     retryTunnelIfNeeded,
     sendUpdate,
     sendClear,
-    getStatus: () => ({ ...status }),
+    getStatus,
     getStageDir: () => stageDir,
   };
 }
@@ -456,5 +675,6 @@ module.exports = {
   encodeNativeMessage,
   createFrameDecoder,
   stageBridgeFiles,
+  cleanupOrphanBridges,
   createBridgeManager,
 };
