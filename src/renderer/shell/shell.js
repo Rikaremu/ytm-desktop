@@ -57,7 +57,14 @@ const PATH_PAUSE = "M6 19h4V5H6v14zm8-14v14h4V5h-4z";
 let latestState = null;
 let latestStateAt = 0;
 let copiedTrackTimer = null;
-let bridgeStatus = { connected: false, tunnelUrl: null };
+let bridgeStatus = {
+  connected: false,
+  discordConnected: null,
+  tunnelStatus: "off",
+  tunnelUrl: null,
+  tunnelError: null,
+  listenerCount: 0,
+};
 let settings = { rpcEnabled: true, listenAlong: false, miniPlayerLyrics: true };
 let miniModeActive = false;
 let miniSyncedLines = [];
@@ -70,10 +77,18 @@ function renderRpcBadge() {
     rpcDot.className = "status-dot";
     rpcLabel.textContent = "RPC Off";
     btnRpcPill.title = "Discord Rich Presence is turned off — click to open settings";
+  } else if (bridgeStatus.connected && bridgeStatus.discordConnected === false) {
+    rpcDot.className = "status-dot warn";
+    rpcLabel.textContent = "No Discord";
+    btnRpcPill.title = "Discord is not running — waiting for Discord to connect";
   } else if (bridgeStatus.connected && settings.listenAlong && bridgeStatus.tunnelUrl) {
+    const cnt = bridgeStatus.listenerCount || 0;
     rpcDot.className = "status-dot live";
-    rpcLabel.textContent = "Live";
-    btnRpcPill.title = `Listen Along live (${bridgeStatus.tunnelUrl}) — click to manage`;
+    rpcLabel.textContent = cnt > 0 ? `Live · ${cnt}` : "Live";
+    btnRpcPill.title =
+      cnt > 0
+        ? `Listen Along live (${cnt} listening · ${bridgeStatus.tunnelUrl}) — click to manage`
+        : `Listen Along live (${bridgeStatus.tunnelUrl}) — click to manage`;
   } else if (bridgeStatus.connected) {
     rpcDot.className = "status-dot ok";
     rpcLabel.textContent = "RPC";

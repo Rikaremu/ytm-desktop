@@ -474,3 +474,87 @@ test("lyrics HTML contains all getElementById references used in lyrics.js", () 
   const missing = ids.filter((id) => !html.includes(`id="${id}"`));
   assert.deepEqual(missing, [], "Missing DOM IDs in src/renderer/lyrics/index.html");
 });
+
+test("bridge manager handles ytm-rpc v1.4.1 STATUS pushes (discordConnected, listenerCount, tunnelError)", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-bridge-v141-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123","sync_port":28453}');
+
+  const mockScript = path.join(root, "mock-v141.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    function writeMsg(obj) {
+      const body = Buffer.from(JSON.stringify(obj), "utf8");
+      const hdr = Buffer.alloc(4);
+      hdr.writeUInt32LE(body.length, 0);
+      process.stdout.write(Buffer.concat([hdr, body]));
+    }
+    writeMsg({
+      type: "READY",
+      version: "1.4.1",
+      master: true,
+      discordConnected: false,
+      tunnelStatus: "off",
+      tunnelUrl: null,
+      tunnelError: null,
+      listenerCount: 0
+    });
+    setTimeout(() => {
+      writeMsg({
+        type: "STATUS",
+        master: true,
+        discordConnected: true,
+        tunnelStatus: "ready",
+        tunnelUrl: "https://v141-live.trycloudflare.com",
+        tunnelError: null,
+        listenerCount: 3
+      });
+    }, 60);
+    setTimeout(() => {
+      writeMsg({
+        type: "STATUS",
+        master: true,
+        discordConnected: true,
+        tunnelStatus: "error",
+        tunnelUrl: null,
+        tunnelError: "Cloudflare rate-limited (429)",
+        listenerCount: 0
+      });
+    }, 150);
+    process.stdin.on("data", () => {});
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+
+  const mgr = createBridgeManager({
+    sourceDir: src,
+    stageDir: stage,
+    watchdogIntervalMs: 0,
+    spawnFn: (_exe, _args, opts) => spawn(process.execPath, [mockScript], opts),
+  });
+
+  try {
+    mgr.start();
+    await waitFor(() => mgr.getStatus().connected && mgr.getStatus().version === "1.4.1");
+    assert.equal(mgr.getStatus().discordConnected, false);
+
+    await waitFor(() => mgr.getStatus().tunnelUrl === "https://v141-live.trycloudflare.com");
+    assert.equal(mgr.getStatus().discordConnected, true);
+    assert.equal(mgr.getStatus().tunnelStatus, "ready");
+    assert.equal(mgr.getStatus().listenerCount, 3);
+    assert.equal(mgr.getStatus().tunnelError, null);
+
+    await waitFor(() => mgr.getStatus().tunnelStatus === "error");
+    assert.equal(mgr.getStatus().tunnelError, "Cloudflare rate-limited (429)");
+    assert.equal(mgr.getStatus().error, "Cloudflare rate-limited (429)");
+    assert.equal(mgr.getStatus().listenerCount, 0);
+  } finally {
+    await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

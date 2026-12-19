@@ -234,9 +234,69 @@ function createBridgeManager({
     connected: false,
     master: false,
     version: null,
+    discordConnected: null,
+    tunnelStatus: "off",
     tunnelUrl: null,
+    tunnelError: null,
+    listenerCount: 0,
     error: null,
   };
+
+  function resetLiveStatusFields() {
+    status.discordConnected = null;
+    status.tunnelStatus = "off";
+    status.tunnelUrl = null;
+    status.tunnelError = null;
+    status.listenerCount = 0;
+  }
+
+  function applyStatusFields(msg) {
+    if (!msg || typeof msg !== "object") return;
+    if ("discordConnected" in msg) {
+      status.discordConnected =
+        typeof msg.discordConnected === "boolean" ? msg.discordConnected : null;
+    }
+    if (typeof msg.tunnelStatus === "string") {
+      status.tunnelStatus = msg.tunnelStatus;
+    }
+    if (typeof msg.listenerCount === "number" && Number.isFinite(msg.listenerCount)) {
+      status.listenerCount = Math.max(0, Math.floor(msg.listenerCount));
+    }
+    if ("tunnelError" in msg) {
+      status.tunnelError =
+        typeof msg.tunnelError === "string" && msg.tunnelError.trim()
+          ? msg.tunnelError.trim()
+          : null;
+    }
+    if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
+      status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
+      status.tunnelStatus = "ready";
+      status.tunnelError = null;
+      status.error = null;
+      stopTunnelPoll();
+    } else if (msg.tunnelUrl === "forwarded" && lastSettings && lastSettings.listenAlong) {
+      const fromFile = readTunnelUrlFile(stageDir);
+      if (fromFile) {
+        status.tunnelUrl = fromFile;
+        status.tunnelStatus = "ready";
+        status.tunnelError = null;
+        status.error = null;
+        stopTunnelPoll();
+      }
+    } else if ("tunnelUrl" in msg && msg.tunnelUrl === null && status.tunnelStatus !== "ready") {
+      status.tunnelUrl = null;
+    }
+    if (status.tunnelStatus === "error") {
+      stopTunnelPoll();
+      if (status.tunnelError) {
+        status.error = status.tunnelError;
+      }
+    } else if (status.tunnelStatus === "off") {
+      status.tunnelUrl = null;
+      status.tunnelError = null;
+      status.listenerCount = 0;
+    }
+  }
 
   function emitStatus() {
     if (typeof onStatus === "function") {
@@ -374,11 +434,18 @@ function createBridgeManager({
       token: typeof settings.customTunnelToken === "string" ? settings.customTunnelToken : "",
     });
     if (settings.rpcEnabled && settings.listenAlong) {
+      if (!status.tunnelUrl) {
+        status.tunnelStatus = "starting";
+        status.tunnelError = null;
+      }
       send({ type: "TUNNEL_ON" });
       startTunnelPoll();
     } else {
       stopTunnelPoll();
       status.tunnelUrl = null;
+      status.tunnelStatus = "off";
+      status.tunnelError = null;
+      status.listenerCount = 0;
       send({ type: "TUNNEL_OFF" });
       emitStatus();
     }
@@ -402,9 +469,7 @@ function createBridgeManager({
       status.version = msg.version || null;
       status.error = null;
       reconnectDelayMs = 2000;
-      if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
-        status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
-      }
+      applyStatusFields(msg);
       emitStatus();
       startWatchdog();
       if (lastSettings) applySettingsToBridge(lastSettings);
@@ -420,20 +485,9 @@ function createBridgeManager({
         send({ type: "CLEAR" });
         clearedIdle = true;
       }
-    } else if (msg.type === "PONG") {
+    } else if (msg.type === "STATUS" || msg.type === "PONG") {
       status.connected = true;
-      if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
-        status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
-        status.error = null;
-        stopTunnelPoll();
-      } else if (msg.tunnelUrl === "forwarded" && lastSettings && lastSettings.listenAlong) {
-        const fromFile = readTunnelUrlFile(stageDir);
-        if (fromFile) {
-          status.tunnelUrl = fromFile;
-          status.error = null;
-          stopTunnelPoll();
-        }
-      }
+      applyStatusFields(msg);
       emitStatus();
     } else if (msg.type === "OK") {
       if (!status.connected) {
@@ -477,6 +531,7 @@ function createBridgeManager({
     proc.on("error", (err) => {
       stopWatchdog();
       status.connected = false;
+      resetLiveStatusFields();
       status.error = err.message;
       if (child === proc) child = null;
       emitStatus();
@@ -487,6 +542,7 @@ function createBridgeManager({
       stopTunnelPoll();
       stopWatchdog();
       status.connected = false;
+      resetLiveStatusFields();
       if (child === proc) child = null;
       emitStatus();
       scheduleReconnect();
@@ -610,7 +666,7 @@ function createBridgeManager({
     const proc = child;
     child = null;
     status.connected = false;
-    status.tunnelUrl = null;
+    resetLiveStatusFields();
     emitStatus();
 
     if (!proc) return Promise.resolve();

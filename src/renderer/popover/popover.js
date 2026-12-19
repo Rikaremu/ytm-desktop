@@ -87,6 +87,7 @@ const cfBarFill = document.getElementById("cf-bar-fill");
 const tunnelPendingBox = document.getElementById("tunnel-pending-box");
 const tunnelPendingLabel = document.getElementById("tunnel-pending-label");
 const tunnelBox = document.getElementById("tunnel-box");
+const tunnelLabel = document.getElementById("tunnel-label");
 const tunnelUrlInput = document.getElementById("tunnel-url");
 const btnCopyTunnel = document.getElementById("btn-copy-tunnel");
 const chkPw = document.getElementById("chk-pw");
@@ -387,7 +388,15 @@ async function savePatch(patch) {
 }
 
 function renderBridge() {
-  if (bridgeStatus.connected) {
+  const discordMissing = Boolean(bridgeStatus.connected && bridgeStatus.discordConnected === false);
+  if (bridgeStatus.connected && discordMissing) {
+    bridgeDot.className = "hdr-dot warn";
+    bridgeBadge.className = "status-badge warn";
+    bridgeBadge.textContent = "No Discord";
+    bridgeSub.textContent = bridgeStatus.version
+      ? `ytm_bridge v${bridgeStatus.version} · Waiting for Discord…`
+      : "Waiting for Discord…";
+  } else if (bridgeStatus.connected) {
     bridgeDot.className = "hdr-dot ok";
     bridgeBadge.className = "status-badge ok";
     bridgeBadge.textContent = bridgeStatus.master ? "Connected" : "Connected (Slave)";
@@ -404,14 +413,22 @@ function renderBridge() {
   const listenOn = Boolean(settings && settings.listenAlong);
   const rpcOn = Boolean(settings && settings.rpcEnabled);
   const showTunnel = Boolean(listenOn && rpcOn && bridgeStatus.tunnelUrl);
+  const listeners = bridgeStatus.listenerCount || 0;
   tunnelBox.classList.toggle("hidden", !showTunnel);
   if (showTunnel) {
     tunnelUrlInput.value = bridgeStatus.tunnelUrl;
+    if (tunnelLabel) {
+      tunnelLabel.textContent =
+        listeners > 0
+          ? `Live Listen Along Link · ${listeners} listening`
+          : "Live Listen Along Link";
+    }
   }
 
   if (footerStatus) {
     if (!rpcOn) footerStatus.textContent = "RPC Off";
-    else if (showTunnel) footerStatus.textContent = "Listen Along Live";
+    else if (discordMissing) footerStatus.textContent = "Waiting for Discord";
+    else if (showTunnel) footerStatus.textContent = listeners > 0 ? `Listen Along · ${listeners}` : "Listen Along Live";
     else if (bridgeStatus.connected) footerStatus.textContent = "RPC Ready";
     else footerStatus.textContent = "Connecting…";
   }
@@ -422,8 +439,8 @@ function renderBridge() {
   if (showPending) {
     if (!rpcOn) {
       tunnelPendingLabel.textContent = "Enable Discord Rich Presence to activate the tunnel";
-    } else if (bridgeStatus.error) {
-      tunnelPendingLabel.textContent = bridgeStatus.error;
+    } else if (bridgeStatus.tunnelError || bridgeStatus.error) {
+      tunnelPendingLabel.textContent = bridgeStatus.tunnelError || bridgeStatus.error;
     } else {
       tunnelPendingLabel.textContent = "Starting Cloudflare Quick Tunnel…";
     }
