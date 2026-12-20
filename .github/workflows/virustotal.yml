@@ -129,6 +129,9 @@ jobs:
           readme = open("README.md", encoding="utf-8").read()
           new_block = (
               "<!-- LATEST_VERIFICATION_START -->\n"
+              "```powershell\n"
+              f'Get-FileHash -Algorithm SHA256 ".\\{asset_name}"\n'
+              "```\n\n"
               f"- Latest release (`{tag}`, `{asset_name}`)\n"
               f"  - SHA-256: `{sha}`\n"
               f"  - VirusTotal: [View report]({vt_url})\n"
