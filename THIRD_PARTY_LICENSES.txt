@@ -5,7 +5,8 @@ the GNU General Public License v3.0 or later (see LICENSE).
 
 YTM Desktop by Rika is an independent, unofficial desktop wrapper for YouTube
 Music and is not affiliated with or endorsed by Google LLC, YouTube, Discord
-Inc., Cloudflare, Inc., Ghostery, SponsorBlock, or Return YouTube Dislike.
+Inc., Cloudflare, Inc., Ghostery, SponsorBlock, Return YouTube Dislike, LRCLIB,
+Last.fm, or ListenBrainz / MetaBrainz Foundation.
 
 The following third-party software components and external runtime APIs are
 used or bundled under their respective licenses (external API data accessed at
@@ -45,14 +46,18 @@ runtime remains under its own terms and is not part of the GPLv3 codebase):
    - Copyright: Cloudflare, Inc.
    - Source: https://github.com/cloudflare/cloudflared
 
-7. LRCLIB API (On demand when the Lyrics drawer is open)
+7. LRCLIB API (On demand when the Lyrics drawer or Mini-Player live lyrics are active)
    - Service: https://lrclib.net
    - Open, free synced-lyrics database queried for karaoke/plain lyrics display.
 
 8. Last.fm Web Services API (Opt-in when user connects a Last.fm account)
    - Service: https://www.last.fm/api
 
-9. YTM-RPC Companion Bridge (ytm_bridge.exe)
+9. ListenBrainz API (Opt-in when user connects a ListenBrainz token)
+   - Operator: MetaBrainz Foundation
+   - Service: https://listenbrainz.org / https://api.listenbrainz.org
+
+10. YTM-RPC Companion Bridge (ytm_bridge.exe)
    - Author: Rika (https://github.com/Rikaremu/ytm-rpc)
    - Bundles:
      * Python runtime — Python Software Foundation License (PSF)
