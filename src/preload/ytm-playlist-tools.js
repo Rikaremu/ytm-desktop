@@ -16,7 +16,18 @@ function createPlaylistTools() {
   let activeUrl = "";
   let filterText = "";
   let sortMode = "original";
-  let origCounter = 0;
+  let flexApplied = null; // #contents element we switched to a flex column for CSS-order sorting
+
+  function clearSortLayout() {
+    if (flexApplied && flexApplied.isConnected) {
+      flexApplied.style.removeProperty("display");
+      flexApplied.style.removeProperty("flex-direction");
+      for (const row of flexApplied.children) {
+        if (row.style) row.style.removeProperty("order");
+      }
+    }
+    flexApplied = null;
+  }
 
   function isPlaylistPage() {
     const p = window.location.pathname || "";
@@ -32,6 +43,7 @@ function createPlaylistTools() {
   }
 
   function removeBar() {
+    clearSortLayout();
     if (host && host.parentElement) {
       host.parentElement.removeChild(host);
     }
@@ -43,13 +55,9 @@ function createPlaylistTools() {
     activeShelf = null;
     filterText = "";
     sortMode = "original";
-    origCounter = 0;
   }
 
-  function extractRowMeta(row) {
-    if (!row.dataset.ytmOrigIdx) {
-      row.dataset.ytmOrigIdx = String(origCounter++);
-    }
+  function extractRowMeta(row, domIndex) {
     const titleEl = row.querySelector(".title-column yt-formatted-string, .title yt-formatted-string, .title");
     const flexCols = row.querySelectorAll(".secondary-flex-columns yt-formatted-string");
     const artist = flexCols[0] ? (flexCols[0].textContent || "").trim() : "";
@@ -58,7 +66,7 @@ function createPlaylistTools() {
     const durText = durEl ? (durEl.textContent || "").trim() : "";
     return {
       el: row,
-      origIndex: parseInt(row.dataset.ytmOrigIdx, 10) || 0,
+      origIndex: domIndex,
       title: titleEl ? (titleEl.textContent || "").trim() : "",
       artist,
       album,
@@ -78,22 +86,31 @@ function createPlaylistTools() {
       return;
     }
 
-    const metas = rows.map(extractRowMeta);
+    const metas = rows.map((row, i) => extractRowMeta(row, i));
     const ordered = sortPlaylistEntries(metas, sortMode);
 
+    // Never move YTM's own row nodes: YouTube Music inserts freshly saved tracks itself and a
+    // physical re-sort would push them to the bottom of the list. Sorting is visual-only via CSS
+    // `order`, and Original order leaves the DOM completely untouched.
+    if (sortMode === "original") {
+      if (flexApplied) clearSortLayout();
+    } else {
+      if (flexApplied !== contents) {
+        clearSortLayout();
+        contents.style.display = "flex";
+        contents.style.flexDirection = "column";
+        flexApplied = contents;
+      }
+      for (let i = 0; i < ordered.length; i++) {
+        ordered[i].el.style.order = String(i);
+      }
+    }
+
     let visible = 0;
-    const frag = document.createDocumentFragment();
-    let orderChanged = false;
-    for (let i = 0; i < ordered.length; i++) {
-      const m = ordered[i];
-      if (rows[i] !== m.el) orderChanged = true;
+    for (const m of ordered) {
       const show = matchesPlaylistFilter(m, filterText);
       m.el.style.display = show ? "" : "none";
       if (show) visible++;
-    }
-    if (orderChanged) {
-      for (const m of ordered) frag.appendChild(m.el);
-      contents.prepend(frag);
     }
 
     if (countEl) {

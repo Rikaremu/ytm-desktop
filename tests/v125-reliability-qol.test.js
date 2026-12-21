@@ -640,6 +640,17 @@ test("bridge manager Slave mode queries live status via refreshStatus() and watc
   }
 });
 
+test("playlist tools never physically reorder YTM's row nodes (newly saved songs must not jump to the bottom)", () => {
+  const src = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/preload/ytm-playlist-tools.js"),
+    "utf8"
+  );
+  assert.doesNotMatch(src, /contents\.prepend\(/, "must not move YTM rows via prepend");
+  assert.doesNotMatch(src, /appendChild\(m\.el\)/, "must not re-append YTM rows");
+  assert.match(src, /style\.order/, "sorting must be visual-only via CSS order");
+  assert.match(src, /sortMode === "original"/, "Original order must leave the DOM untouched");
+});
+
 test("window-manager overrides will-prevent-unload on ytmView so YTM beforeunload never blocks navigation while playing", () => {
   const wm = fs.readFileSync(
     path.resolve(__dirname, "..", "src/main/window-manager.js"),

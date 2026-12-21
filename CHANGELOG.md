@@ -1,5 +1,10 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-21 (v1.2.6 — Fix Newly Saved Songs Not Showing in Playlists)
+
+### Fixed
+- **Songs Added to a Playlist Appeared to Be Missing:** The Playlist Tools bar (filter/sort) was physically re-sorting YouTube Music's own playlist rows, which pushed a freshly saved track from where YouTube Music placed it to the very bottom of the loaded list (often below the fold or not yet loaded in long playlists), even though YouTube Music had saved it successfully. Sorting is now purely visual (CSS `order`) and **Original order leaves YouTube Music's list completely untouched**, so newly saved songs show up exactly where YouTube Music puts them.
+
 ## Date: 2026-12-20 (v1.2.5 — ytm-rpc v1.4.1 Bridge, Stuck-RPC Recovery, Playback Navigation Fix & Daily QoL)
 
 ### Bundled Companion Bridge (`ytm-rpc` v1.4.1)
