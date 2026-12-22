@@ -89,6 +89,7 @@ ytm-desktop/
 - **Custom CSS Templates:** Save, name, switch between, and export/import reusable Custom CSS snippets as templates, and include the built-in theme presets as starter templates users can duplicate and customize.
 - **UI Copy & OBS Setup Hint Polish:** Clean up the `"More from YouTube"` shelf subtitle (replace `"Niche & non-music uploads playable right here"` with shorter, cleaner copy) and add explicit OBS instructions in Settings (add as a **Browser** source in OBS: `Sources → + → Browser`, paste the Overlay URL, recommended size `420 × 110`).
 - **Scrollable "More from YouTube" Results:** Allow scrolling / loading more YouTube video results inside the **More from YouTube** shelf on `/search` (instead of capping at 5) so extra-niche uploads are easier to find.
+- **Mini-Player Shuffle & Loop Controls:** Add Shuffle and Repeat/Loop toggle buttons directly to the Mini-Player.
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
