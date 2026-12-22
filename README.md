@@ -83,6 +83,9 @@ ytm-desktop/
 
 ## Planned
 
+- **Smooth Real-Time Progress Bars (Bug Fix):** Eliminate jitter / backward-forward jumps on the OBS overlay and other synced progress bars by smoothly interpolating playback time between updates (using monotonic elapsed time + drift threshold clamping, snapping only on real seeks, track changes, or pauses).
+- **Add Songs to Top of Playlist:** Option to insert newly added tracks at the top of a YouTube Music playlist (instead of wherever YouTube Music appends them).
+- **Local Audio Stem Splitter (Maybe / DRM-Safe Only):** Optional offline stem separation strictly for user-supplied local audio files (e.g. `.mp3`/`.wav`/`.flac`) — never ripping or capturing YouTube Music streams. Will be dropped if it risks conflicting with DRM or YouTube's Terms of Service.
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
