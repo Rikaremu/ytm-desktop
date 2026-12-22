@@ -1,5 +1,10 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-23 (v1.2.8 — Non-Music Playlist Uploads in the Up Next Queue Sidebar)
+
+### Fixed
+- **Non-Music Uploads Missing from the Up Next Queue Sidebar:** YouTube Music's `WEB_REMIX /youtubei/v1/next` endpoint strips non-music YouTube uploads out of the **UP NEXT** queue panel even when they appear on the playlist page. The app now merges missing playlist items from a parallel same-origin `WEB /youtubei/v1/next` lookup (supporting private/unlisted playlists via `credentials: "include"`) in their exact playlist order while leaving every native YouTube Music entry untouched. Clicking any merged row plays it natively inside YouTube Music via the existing `WEB`-client fallback.
+
 ## Date: 2026-12-23 (v1.2.7 — YouTube Search Results in Menu, Playable Non-Music Playlist Rows, SPA Playlist Bar Fix & Cloudflared Orphan Sweep)
 
 ### Added
