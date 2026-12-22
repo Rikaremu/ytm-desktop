@@ -87,6 +87,7 @@ ytm-desktop/
 - **Add Songs to Top of Playlist:** Option to insert newly added tracks at the top of a YouTube Music playlist (instead of wherever YouTube Music appends them).
 - **Local Audio Stem Splitter (Maybe / DRM-Safe Only):** Optional offline stem separation strictly for user-supplied local audio files (e.g. `.mp3`/`.wav`/`.flac`) — never ripping or capturing YouTube Music streams. Will be dropped if it risks conflicting with DRM or YouTube's Terms of Service.
 - **Custom CSS Templates:** Save, name, switch between, and export/import reusable Custom CSS snippets as templates.
+- **UI Copy & OBS Setup Hint Polish:** Clean up the `"More from YouTube"` shelf subtitle (replace `"Niche & non-music uploads playable right here"` with shorter, cleaner copy) and add explicit OBS instructions in Settings (add as a **Browser** source in OBS: `Sources → + → Browser`, paste the Overlay URL, recommended size `420 × 110`).
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
