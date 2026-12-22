@@ -11,6 +11,7 @@ const {
 } = require("../src/shared/youtube-url-core");
 const {
   classifyYtmPlayerResponse,
+  extractYoutubeSearchVideos,
   buildExternalYoutubeWatchUrl,
   createYtLinkResolver,
 } = require("../src/main/yt-link-resolver");
@@ -186,6 +187,133 @@ test("createYtLinkResolver caches results, marks unavailable overrides, and hand
   assert.equal(pl.canPlayInYtm, true);
 });
 
+test("extractYoutubeSearchVideos parses runs/simpleText, deduplicates, validates IDs & thumbnails, and respects limit", () => {
+  const sample = {
+    contents: {
+      twoColumnSearchResultsRenderer: {
+        primaryContents: {
+          sectionListRenderer: {
+            contents: [
+              {
+                itemSectionRenderer: {
+                  contents: [
+                    {
+                      videoRenderer: {
+                        videoId: "85HZmVu-Nao",
+                        title: { runs: [{ text: "S3RL One More best part loop" }] },
+                        ownerText: { runs: [{ text: "Maxwellthecat" }] },
+                        lengthText: { simpleText: "3:12" },
+                        thumbnail: {
+                          thumbnails: [
+                            { url: "https://evil.example/a.jpg", width: 999 },
+                            { url: "https://i.ytimg.com/vi/85HZmVu-Nao/hqdefault.jpg", width: 480 },
+                          ],
+                        },
+                      },
+                    },
+                    {
+                      videoRenderer: {
+                        videoId: "85HZmVu-Nao",
+                        title: { simpleText: "Duplicate should be skipped" },
+                      },
+                    },
+                    {
+                      videoRenderer: {
+                        videoId: "bad_id",
+                        title: { simpleText: "Invalid ID should be skipped" },
+                      },
+                    },
+                    {
+                      videoRenderer: {
+                        videoId: "dyizP5qrJP0",
+                        title: { simpleText: "Raiponce - Fleur aux pétales d'or" },
+                        longBylineText: { runs: [{ text: "Disney FR Fan" }] },
+                        lengthText: { simpleText: "1:04" },
+                        thumbnail: { thumbnails: [{ url: "javascript:alert(1)", width: 100 }] },
+                      },
+                    },
+                    {
+                      videoRenderer: {
+                        videoId: "obLSGG-oEyw",
+                        title: { simpleText: "Third video beyond limit" },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+
+  const out = extractYoutubeSearchVideos(sample, 2);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out[0], {
+    videoId: "85HZmVu-Nao",
+    title: "S3RL One More best part loop",
+    author: "Maxwellthecat",
+    duration: "3:12",
+    thumbnailUrl: "https://i.ytimg.com/vi/85HZmVu-Nao/hqdefault.jpg",
+    ytmUrl: "https://music.youtube.com/watch?v=85HZmVu-Nao",
+  });
+  assert.equal(out[1].videoId, "dyizP5qrJP0");
+  assert.equal(out[1].author, "Disney FR Fan");
+  assert.equal(
+    out[1].thumbnailUrl,
+    "https://i.ytimg.com/vi/dyizP5qrJP0/hqdefault.jpg",
+    "unsafe thumbnail URL must fall back to ytimg.com"
+  );
+});
+
+test("createYtLinkResolver.searchVideos queries WEB videos-only endpoint, caches results, and handles short/error queries", async () => {
+  let calls = 0;
+  let lastBody = null;
+  const resolver = createYtLinkResolver({
+    fetchFn: async (_url, opts) => {
+      calls += 1;
+      lastBody = JSON.parse(opts.body);
+      return {
+        ok: true,
+        json: async () => ({
+          contents: [
+            {
+              videoRenderer: {
+                videoId: "85HZmVu-Nao",
+                title: { runs: [{ text: "S3RL One More best part loop" }] },
+                ownerText: { runs: [{ text: "Maxwellthecat" }] },
+                lengthText: { simpleText: "3:12" },
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.deepEqual(await resolver.searchVideos("a", 5), []);
+  assert.equal(calls, 0);
+
+  const first = await resolver.searchVideos("S3RL One More best part loop", 5);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].videoId, "85HZmVu-Nao");
+  assert.equal(lastBody.params, "EgIQAQ%3D%3D");
+  assert.equal(lastBody.context.client.clientName, "WEB");
+  assert.equal(calls, 1);
+
+  const cached = await resolver.searchVideos("  s3rl one more best part loop ", 5);
+  assert.equal(cached.length, 1);
+  assert.equal(calls, 1, "case-insensitive trimmed query should hit searchCache");
+
+  const failingResolver = createYtLinkResolver({
+    fetchFn: async () => {
+      throw new Error("offline");
+    },
+  });
+  assert.deepEqual(await failingResolver.searchVideos("offline query", 5), []);
+});
+
 test("YTM preload overlays never assign innerHTML (required by music.youtube.com Trusted Types CSP)", () => {
   const fs = require("node:fs");
   const path = require("node:path");
@@ -197,4 +325,7 @@ test("YTM preload overlays never assign innerHTML (required by music.youtube.com
     const src = fs.readFileSync(path.join(__dirname, rel), "utf8");
     assert.doesNotMatch(src, /\.innerHTML\s*=/, `${rel} must not assign .innerHTML under Trusted Types CSP`);
   }
+  const linkCardSrc = fs.readFileSync(path.join(__dirname, "../src/preload/ytm-link-card.js"), "utf8");
+  assert.match(linkCardSrc, /ytm-desktop-yt-dropdown/, "dropdown YouTube search container must exist");
+  assert.match(linkCardSrc, /ytm-desktop-yt-search-shelf/, "search results page YouTube shelf must exist");
 });

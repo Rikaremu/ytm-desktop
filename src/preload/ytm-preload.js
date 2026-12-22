@@ -88,6 +88,7 @@ let reportedUnavailableVideoId = null;
 
 const linkCard = createYtmLinkCard({
   resolveLink: (raw) => ipcRenderer.invoke(IPC.YT_LINK_RESOLVE, raw),
+  searchYoutube: (query, limit) => ipcRenderer.invoke(IPC.YT_SEARCH, query, limit),
   openInBrowser: (videoId, startSec) =>
     ipcRenderer.invoke(IPC.YT_LINK_OPEN_BROWSER, { videoId, startSec }),
   navigateYtm: (url) => {
@@ -1118,6 +1119,7 @@ function startObservers() {
         dismissContinueWatchingIfPresent();
         checkVideoUnavailable();
         playlistTools.tick();
+        linkCard.tick();
         if (currentSettings.returnDislike && rydVotes) renderDislikeBadge();
       }, 250);
     }).observe(document.documentElement, { childList: true, subtree: true });
@@ -1126,12 +1128,14 @@ function startObservers() {
   applyPlaybackSpeed();
   if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
   playlistTools.tick();
+  linkCard.tick();
   setInterval(() => {
     dismissContinueWatchingIfPresent();
     checkVideoUnavailable();
     checkSkipDisliked();
     applyPlaybackSpeed();
     playlistTools.tick();
+    linkCard.tick();
     sendUpdate(false);
   }, 1500);
   fadeInterval = setInterval(() => {

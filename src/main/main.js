@@ -653,6 +653,11 @@ function registerIpcHandlers(ytmSession) {
     return ytLinkResolver.resolveInput(rawInput, { allowBareId: false });
   });
 
+  ipcMain.handle(IPC.YT_SEARCH, async (ev, query, limit) => {
+    if (!isYtmSender(ev) || !ytLinkResolver) return [];
+    return ytLinkResolver.searchVideos(query, limit);
+  });
+
   ipcMain.handle(IPC.YT_LINK_OPEN_BROWSER, (ev, payload) => {
     if (!isYtmSender(ev) || !payload || typeof payload !== "object") return false;
     const extUrl = buildExternalYoutubeWatchUrl(payload.videoId, payload.startSec);

@@ -1,8 +1,9 @@
 # YTM Desktop by Rika Changelog
 
-## Date: 2026-12-23 (v1.2.7 — Playable Non-Music Playlist Rows, SPA Playlist Bar Fix & Cloudflared Orphan Sweep)
+## Date: 2026-12-23 (v1.2.7 — YouTube Search Results in Menu, Playable Non-Music Playlist Rows, SPA Playlist Bar Fix & Cloudflared Orphan Sweep)
 
 ### Added
+- **YouTube Video Search Results in Search Dropdown & Search Page:** Typing any regular search query in YouTube Music's top search bar now shows up to 4 playable regular YouTube matches right inside the search dropdown (under **YouTube Videos · Playable here**), and submitting a search prepends a collapsible **More from YouTube** shelf (up to 5 results) on `/search?q=...`. Clicking any result plays even niche or non-music uploads natively inside YouTube Music via the existing `WEB`-client fallback. Pasted YouTube URLs keep using the instant link preview card.
 - **Playable Non-Music Videos in Playlists:** Non-music YouTube uploads (e.g. `People & Blogs`) inside playlists are no longer stuck greyed-out and unclickable on `music.youtube.com`. The app un-dims them and lets you click the thumbnail/title (or double-click the row) to play them natively inside YouTube Music via the same `WEB`-client fallback used for pasted links, while leaving the 3-dot menu, like buttons, and artist links untouched.
 
 ### Fixed

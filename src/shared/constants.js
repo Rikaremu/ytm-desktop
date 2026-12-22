@@ -49,6 +49,7 @@ const IPC = Object.freeze({
   YTM_URL_GET: "ytm:url-get",
   YTM_VIDEO_UNAVAILABLE: "ytm:video-unavailable",
   YT_LINK_RESOLVE: "ytm:yt-link-resolve",
+  YT_SEARCH: "ytm:yt-search",
   YT_LINK_OPEN_BROWSER: "ytm:yt-link-open-browser",
   YT_LINK_BANNER: "ytm:yt-link-banner",
   AUDIO_DEVICES_GET: "ytm:audio-devices-get",
