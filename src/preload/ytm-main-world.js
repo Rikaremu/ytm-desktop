@@ -1,5 +1,164 @@
 "use strict";
 
+// Pure helper (serialized into the main-world script and also unit-tested directly).
+// Merges regular YouTube WEB /youtubei/v1/next playlist items missing from YouTube Music's
+// WEB_REMIX /youtubei/v1/next response so non-music uploads appear in the UP NEXT sidebar.
+function mergeWebPlaylistIntoRemixQueue(remixData, webData, playlistId, currentVideoId) {
+  function toRuns(field) {
+    if (!field || typeof field !== "object") return [];
+    if (Array.isArray(field.runs) && field.runs.length > 0) {
+      return field.runs
+        .map(function (r) { return r && typeof r.text === "string" ? { text: r.text } : null; })
+        .filter(Boolean);
+    }
+    if (typeof field.simpleText === "string" && field.simpleText.length > 0) {
+      return [{ text: field.simpleText }];
+    }
+    return [];
+  }
+
+  function firstText(field) {
+    var runs = toRuns(field);
+    return runs.map(function (r) { return r.text; }).join("");
+  }
+
+  var pl =
+    webData &&
+    webData.contents &&
+    webData.contents.twoColumnWatchNextResults &&
+    webData.contents.twoColumnWatchNextResults.playlist &&
+    webData.contents.twoColumnWatchNextResults.playlist.playlist;
+  var webContents = pl && Array.isArray(pl.contents) ? pl.contents : null;
+  if (!webContents || webContents.length === 0) return { data: remixData, changed: false, added: 0 };
+
+  var tabs =
+    remixData &&
+    remixData.contents &&
+    remixData.contents.singleColumnMusicWatchNextResultsRenderer &&
+    remixData.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer &&
+    remixData.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer &&
+    remixData.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs;
+  var firstTabContent = Array.isArray(tabs) && tabs[0] && tabs[0].tabRenderer && tabs[0].tabRenderer.content;
+  var musicQueue = firstTabContent && firstTabContent.musicQueueRenderer;
+  if (!musicQueue || typeof musicQueue !== "object") return { data: remixData, changed: false, added: 0 };
+
+  var existingPanel = musicQueue.content && musicQueue.content.playlistPanelRenderer;
+  var remixContents = existingPanel && Array.isArray(existingPanel.contents) ? existingPanel.contents : [];
+
+  var bySetId = {};
+  var byVid = {};
+  var usedRemix = {};
+  for (var i = 0; i < remixContents.length; i++) {
+    var entry = remixContents[i];
+    var rv = entry && entry.playlistPanelVideoRenderer;
+    if (!rv) continue;
+    if (rv.playlistSetVideoId && !bySetId[rv.playlistSetVideoId]) {
+      bySetId[rv.playlistSetVideoId] = { idx: i, item: entry };
+    }
+    if (rv.videoId && !byVid[rv.videoId]) {
+      byVid[rv.videoId] = [];
+    }
+    if (rv.videoId) byVid[rv.videoId].push({ idx: i, item: entry });
+  }
+
+  function findMatchingRemix(wv) {
+    if (wv.playlistSetVideoId && bySetId[wv.playlistSetVideoId]) {
+      var hit = bySetId[wv.playlistSetVideoId];
+      if (!usedRemix[hit.idx]) {
+        usedRemix[hit.idx] = true;
+        return hit.item;
+      }
+    }
+    var list = byVid[wv.videoId];
+    if (list) {
+      for (var k = 0; k < list.length; k++) {
+        if (!usedRemix[list[k].idx]) {
+          usedRemix[list[k].idx] = true;
+          return list[k].item;
+        }
+      }
+    }
+    return null;
+  }
+
+  var merged = [];
+  var added = 0;
+  for (var j = 0; j < webContents.length; j++) {
+    var wEntry = webContents[j];
+    var wv = wEntry && wEntry.playlistPanelVideoRenderer;
+    if (!wv || typeof wv.videoId !== "string" || !wv.videoId) continue;
+
+    var existing = findMatchingRemix(wv);
+    if (existing) {
+      merged.push(existing);
+      continue;
+    }
+
+    added += 1;
+    var titleRuns = toRuns(wv.title);
+    var bylineRuns = toRuns(wv.shortBylineText);
+    if (bylineRuns.length === 0) bylineRuns = toRuns(wv.longBylineText);
+    var lenRuns = toRuns(wv.lengthText);
+    var thumbs =
+      wv.thumbnail && Array.isArray(wv.thumbnail.thumbnails) && wv.thumbnail.thumbnails.length > 0
+        ? wv.thumbnail.thumbnails
+        : [{ url: "https://i.ytimg.com/vi/" + wv.videoId + "/hqdefault.jpg", width: 480, height: 360 }];
+    var isSelected = currentVideoId ? wv.videoId === currentVideoId : Boolean(wv.selected);
+    var watchEp = {
+      videoId: wv.videoId,
+      playlistId: playlistId || pl.playlistId || "",
+      index: merged.length,
+      watchEndpointMusicSupportedConfigs: {
+        watchEndpointMusicConfig: {
+          hasPersistentPlaylistPanel: true,
+          musicVideoType: "MUSIC_VIDEO_TYPE_UGC",
+        },
+      },
+    };
+    if (wv.playlistSetVideoId) watchEp.playlistSetVideoId = wv.playlistSetVideoId;
+
+    var converted = {
+      title: { runs: titleRuns.length > 0 ? titleRuns : [{ text: wv.videoId }] },
+      longBylineText: { runs: bylineRuns },
+      shortBylineText: { runs: bylineRuns },
+      thumbnail: { thumbnails: thumbs },
+      selected: isSelected,
+      videoId: wv.videoId,
+      canReorder: true,
+      navigationEndpoint: { watchEndpoint: watchEp },
+      queueNavigationEndpoint: { queueAddEndpoint: { queueInsertPosition: "INSERT_AFTER_CURRENT_VIDEO" } },
+    };
+    if (lenRuns.length > 0) {
+      converted.lengthText = {
+        runs: lenRuns,
+        accessibility: { accessibilityData: { label: firstText(wv.lengthText) } },
+      };
+    }
+    if (wv.playlistSetVideoId) converted.playlistSetVideoId = wv.playlistSetVideoId;
+    merged.push({ playlistPanelVideoRenderer: converted });
+  }
+
+  if (added === 0) return { data: remixData, changed: false, added: 0 };
+
+  // Preserve any extra WEB_REMIX items not returned in the WEB window (e.g. autoplay tail)
+  for (var m = 0; m < remixContents.length; m++) {
+    if (!usedRemix[m]) merged.push(remixContents[m]);
+  }
+
+  if (!musicQueue.content || typeof musicQueue.content !== "object") {
+    musicQueue.content = {};
+  }
+  musicQueue.content.playlistPanelRenderer = Object.assign({}, existingPanel || {}, {
+    contents: merged,
+    playlistId: playlistId || (existingPanel && existingPanel.playlistId) || pl.playlistId || "",
+    isInfinite: Boolean(existingPanel && existingPanel.isInfinite),
+    numItemsToShow: merged.length,
+  });
+  if (musicQueue.hack) delete musicQueue.hack;
+
+  return { data: remixData, changed: true, added: added };
+}
+
 // Generates the self-contained main-world script injected into music.youtube.com.
 // Runs ONLY on music.youtube.com (never on accounts.google.com).
 function buildMainWorldScript(nonce, initialAdblock = true) {
@@ -12,8 +171,11 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
     const PLAYER_URL_RE = /\\/youtubei\\/v1\\/(?:player|next)(?:\\?|$)/i;
     const PLAYER_ONLY_RE = /\\/youtubei\\/v1\\/player(?:\\?|$)/i;
+    const NEXT_ONLY_RE = /\\/youtubei\\/v1\\/next(?:\\?|$)/i;
     const YTM_UNAVAILABLE_RE = /video\\s+(?:is\\s+)?unavailable|song\\s+(?:is\\s+)?unavailable/i;
+    const RADIO_LIST_RE = /^RD/i;
     const WEB_FALLBACK_CLIENT_VERSION = "2.20261213.00.00";
+    ${mergeWebPlaylistIntoRemixQueue.toString()}
 
     let adblockEnabled = ${Boolean(initialAdblock)};
     let nonStopEnabled = true;
@@ -63,6 +225,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     // 2. Hook window.fetch for /youtubei/v1/player and /youtubei/v1/next
     //    - Prunes ad fields when adblock is enabled
     //    - Transparently retries non-music YouTube videos rejected by WEB_REMIX using the WEB client
+    //    - Merges non-music playlist items from WEB /next into WEB_REMIX /next so they appear in UP NEXT
     const origFetch = window.fetch;
     if (typeof origFetch === "function") {
       window.fetch = async function patchedFetch(input, init) {
@@ -70,19 +233,64 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         if (!PLAYER_URL_RE.test(url)) return origFetch.apply(this, arguments);
 
         const isPlayerCall = PLAYER_ONLY_RE.test(url);
+        const isNextCall = !isPlayerCall && NEXT_ONLY_RE.test(url);
         let reqJson = null;
         let reqHeaders = null;
-        if (isPlayerCall) {
-          try {
-            reqJson = await readRequestBodyJson(input, init);
-            reqHeaders = new Headers(
-              (init && init.headers) || (input && typeof input !== "string" ? input.headers : undefined)
-            );
-          } catch (_) {}
-        }
+        try {
+          reqJson = await readRequestBodyJson(input, init);
+          reqHeaders = new Headers(
+            (init && init.headers) || (input && typeof input !== "string" ? input.headers : undefined)
+          );
+        } catch (_) {}
+
+        const shouldFetchWebQueue =
+          isNextCall &&
+          reqJson &&
+          typeof reqJson.playlistId === "string" &&
+          reqJson.playlistId.length >= 2 &&
+          !RADIO_LIST_RE.test(reqJson.playlistId) &&
+          !reqJson.continuation &&
+          reqJson.context &&
+          reqJson.context.client &&
+          reqJson.context.client.clientName === "WEB_REMIX";
+
+        const webQueuePromise = shouldFetchWebQueue
+          ? (async () => {
+              try {
+                const webBody = {
+                  context: {
+                    client: {
+                      clientName: "WEB",
+                      clientVersion: WEB_FALLBACK_CLIENT_VERSION,
+                      hl: (reqJson.context.client && reqJson.context.client.hl) || "en",
+                      gl: (reqJson.context.client && reqJson.context.client.gl) || "US",
+                    },
+                  },
+                  playlistId: reqJson.playlistId,
+                };
+                if (reqJson.videoId) webBody.videoId = reqJson.videoId;
+                const webHeaders = new Headers(reqHeaders || {});
+                webHeaders.delete("content-encoding");
+                webHeaders.delete("content-length");
+                webHeaders.set("content-type", "application/json");
+                webHeaders.set("X-YouTube-Client-Name", "1");
+                webHeaders.set("X-YouTube-Client-Version", WEB_FALLBACK_CLIENT_VERSION);
+                const wRes = await origFetch.call(window, url, {
+                  method: "POST",
+                  headers: webHeaders,
+                  body: JSON.stringify(webBody),
+                  credentials: "include",
+                });
+                if (!wRes || !wRes.ok) return null;
+                return await wRes.json();
+              } catch (_) {
+                return null;
+              }
+            })()
+          : null;
 
         const res = await origFetch.apply(this, arguments);
-        if (!adblockEnabled && !isPlayerCall) return res;
+        if (!adblockEnabled && !isPlayerCall && !shouldFetchWebQueue) return res;
 
         try {
           const data = await res.clone().json();
@@ -132,7 +340,21 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
             } catch (_) {}
           }
 
-          if (!adblockEnabled) return res;
+          let queueMerged = false;
+          if (webQueuePromise) {
+            const webData = await webQueuePromise;
+            if (webData) {
+              const mergedRes = mergeWebPlaylistIntoRemixQueue(
+                data,
+                webData,
+                reqJson.playlistId,
+                reqJson.videoId || ""
+              );
+              queueMerged = Boolean(mergedRes && mergedRes.changed);
+            }
+          }
+
+          if (!adblockEnabled && !queueMerged) return res;
           pruneAds(data);
           const headers = new Headers(res.headers);
           headers.delete("content-length");
@@ -456,4 +678,4 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
   })();`;
 }
 
-module.exports = { buildMainWorldScript };
+module.exports = { buildMainWorldScript, mergeWebPlaylistIntoRemixQueue };

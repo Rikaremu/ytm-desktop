@@ -730,6 +730,114 @@ test("main-world script makes greyed-out non-music playlist rows clickable witho
   assert.doesNotMatch(src, /\.innerHTML\s*=/, "main-world script must stay Trusted Types CSP safe");
 });
 
+test("mergeWebPlaylistIntoRemixQueue inserts missing non-music playlist items in order while preserving native YTM entries", () => {
+  const { mergeWebPlaylistIntoRemixQueue, buildMainWorldScript } = require("../src/preload/ytm-main-world");
+
+  // 1. Mixed playlist: preserves native music entry and splices missing non-music entry at exact index
+  const remix = {
+    contents: {
+      singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: {
+          watchNextTabbedResultsRenderer: {
+            tabs: [
+              {
+                tabRenderer: {
+                  content: {
+                    musicQueueRenderer: {
+                      content: {
+                        playlistPanelRenderer: {
+                          playlistId: "PLtest",
+                          contents: [
+                            {
+                              playlistPanelVideoRenderer: {
+                                videoId: "music111111",
+                                playlistSetVideoId: "set1",
+                                title: { runs: [{ text: "Native Song" }] },
+                                customNativeField: "KEEP_ME",
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+  const web = {
+    contents: {
+      twoColumnWatchNextResults: {
+        playlist: {
+          playlist: {
+            playlistId: "PLtest",
+            contents: [
+              {
+                playlistPanelVideoRenderer: {
+                  videoId: "music111111",
+                  playlistSetVideoId: "set1",
+                  title: { simpleText: "Web Copy Should Not Replace Native" },
+                },
+              },
+              {
+                playlistPanelVideoRenderer: {
+                  videoId: "nonmusic222",
+                  playlistSetVideoId: "set2",
+                  title: { simpleText: "Non-Music Upload" },
+                  shortBylineText: { runs: [{ text: "Uploader" }] },
+                  lengthText: { simpleText: "1:04" },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+
+  const merged = mergeWebPlaylistIntoRemixQueue(remix, web, "PLtest", "nonmusic222");
+  assert.equal(merged.changed, true);
+  assert.equal(merged.added, 1);
+  const out =
+    merged.data.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+      .watchNextTabbedResultsRenderer.tabs[0].tabRenderer.content.musicQueueRenderer.content
+      .playlistPanelRenderer.contents;
+  assert.equal(out.length, 2);
+  assert.equal(out[0].playlistPanelVideoRenderer.customNativeField, "KEEP_ME");
+  assert.equal(out[1].playlistPanelVideoRenderer.videoId, "nonmusic222");
+  assert.equal(out[1].playlistPanelVideoRenderer.selected, true);
+  assert.equal(out[1].playlistPanelVideoRenderer.title.runs[0].text, "Non-Music Upload");
+  assert.equal(out[1].playlistPanelVideoRenderer.navigationEndpoint.watchEndpoint.playlistId, "PLtest");
+
+  // 2. Empty WEB_REMIX queue (all non-music playlist) still builds playlistPanelRenderer and removes hack
+  const emptyRemix = {
+    contents: {
+      singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: {
+          watchNextTabbedResultsRenderer: {
+            tabs: [{ tabRenderer: { content: { musicQueueRenderer: { hack: true } } } }],
+          },
+        },
+      },
+    },
+  };
+  const emptyMerged = mergeWebPlaylistIntoRemixQueue(emptyRemix, web, "PLtest", "nonmusic222");
+  assert.equal(emptyMerged.changed, true);
+  const mq =
+    emptyMerged.data.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+      .watchNextTabbedResultsRenderer.tabs[0].tabRenderer.content.musicQueueRenderer;
+  assert.equal(mq.hack, undefined);
+  assert.equal(mq.content.playlistPanelRenderer.contents.length, 2);
+
+  // 3. Serialized main-world script parses cleanly with valid syntax
+  const script = buildMainWorldScript("testnonce", true);
+  assert.doesNotThrow(() => new Function(script), "generated main-world script must be syntactically valid");
+});
+
 test("window-manager overrides will-prevent-unload on ytmView so YTM beforeunload never blocks navigation while playing", () => {
   const wm = fs.readFileSync(
     path.resolve(__dirname, "..", "src/main/window-manager.js"),
