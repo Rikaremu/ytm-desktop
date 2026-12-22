@@ -1,6 +1,6 @@
 # Privacy Policy — YTM Desktop by Rika
 
-**Effective Date:** December 20, 2026
+**Effective Date:** December 23, 2026
 
 ## 1. Overview
 
@@ -34,7 +34,7 @@ Beyond loading `https://music.youtube.com` and Google Sign-In pages directly fro
 - **Last.fm Scrobbling (Opt-In, Disabled by Default):** Only if you supply your own Last.fm API key/secret and authorize your account, the App sends active track title, artist, duration, and playback timestamp to `https://ws.audioscrobbler.com/2.0/` for Now Playing and Scrobble updates.
 - **ListenBrainz Scrobbling (Opt-In, Disabled by Default):** Only if you supply your own ListenBrainz user token, the App validates the token and submits active track metadata to `https://api.listenbrainz.org/1/`. Your token stays strictly in local `settings.json` and is never exposed to web pages.
 - **OBS Overlay & Local Companion API (Opt-In, Disabled by Default):** Only when enabled, starts a read-only local HTTP server bound strictly to `127.0.0.1` (loopback only, never exposed to your network) serving active track metadata at `/api/now-playing` and a local browser-source overlay at `/overlay`.
-- **Playlist Importer & YouTube Link Preview (On Demand):** Only when you paste a YouTube link into the search bar/Settings or run the Playlist Importer, the App sends unauthenticated lookups (no cookies or account credentials) to YouTube's public `oEmbed`, `youtubei/v1/player`, `youtubei/v1/search`, or `watch_videos` redirect endpoints to display link previews and open matched tracks/queues directly inside YouTube Music.
+- **YouTube Search, Link Preview & Playlist Importer (On Demand):** When you type a query in YouTube Music's search bar (to show matching YouTube videos in the dropdown and `/search` page), paste a YouTube link into the search bar/Settings, or run the Playlist Importer, the App sends unauthenticated lookups (no cookies or account credentials) to YouTube's public `oEmbed`, `youtubei/v1/player`, `youtubei/v1/search`, or `watch_videos` redirect endpoints to display previews/results and open matched tracks/queues directly inside YouTube Music.
 - **Dynamic Album Color Theme (Opt-In):** When the Dynamic Album theme is active, the App downloads the currently playing track's public artwork thumbnail from Google/YouTube CDN hosts (`ytimg.com`, `googleusercontent.com`, `ggpht.com`, `gstatic.com`) in memory to compute dark-mode accent colors.
 - **GitHub Release Update Check & Automatic Update Download:** Periodically sends an unauthenticated public HTTPS GET to `https://api.github.com/repos/Rikaremu/ytm-desktop/releases/latest` with only the app version in `User-Agent`. When a newer release exists, the app downloads that release's installer from `github.com/Rikaremu/ytm-desktop/releases/` into `%APPDATA%\ytm-desktop\updates`, verifies its SHA-256 against the digest GitHub publishes for the asset, and discards it if the hash does not match. No user data, cookies, or identifiers are sent. The downloaded installer only runs when you click **Restart & update**, at which point the app closes and the installer replaces it.
 - **Widevine CDM (castLabs ECS):** castLabs Electron may fetch Google's Widevine CDM component on first launch so DRM-protected YouTube Music tracks play properly.
