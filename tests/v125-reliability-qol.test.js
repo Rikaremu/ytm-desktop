@@ -110,16 +110,22 @@ test("ListenBrainz does not count paused time, skips livestreams, rolls back fai
 test("bridge manager cleans orphans strictly by stageDir path, runs idle/stale watchdog, and resets cleanly", async () => {
   if (process.platform === "win32") {
     const execCalls = [];
-    const res = await cleanupOrphanBridges("C:\\Users\\Test\\AppData\\ytm-desktop\\bridge", {
+    const stageDirWin = "C:\\Users\\Test\\AppData\\ytm-desktop\\bridge";
+    const res = await cleanupOrphanBridges(stageDirWin, {
       excludePid: 2222,
       execFn: async (cmd, args, opts) => {
-        execCalls.push({ cmd, args, target: opts && opts.env && opts.env.YTM_BRIDGE_TARGET });
+        execCalls.push({ cmd, args, targets: opts && opts.env && opts.env.YTM_BRIDGE_TARGETS });
         if (cmd === "powershell.exe") return { err: null, stdout: "1111\r\n2222\r\n3333\r\n", stderr: "" };
         return { err: null, stdout: "", stderr: "" };
       },
     });
     assert.deepEqual(res.killed, [1111, 3333]);
-    assert.equal(execCalls[0].target, path.resolve("C:\\Users\\Test\\AppData\\ytm-desktop\\bridge", "ytm_bridge.exe").toLowerCase());
+    // Both the bundled bridge AND the cloudflared tunnel it spawns are matched by exact stageDir path
+    assert.deepEqual(execCalls[0].targets.split("|"), [
+      path.resolve(stageDirWin, "ytm_bridge.exe").toLowerCase(),
+      path.resolve(stageDirWin, "cloudflared.exe").toLowerCase(),
+    ]);
+    assert.match(execCalls[0].args.join(" "), /cloudflared\.exe/);
     assert.equal(execCalls.filter((c) => c.cmd === "taskkill").length, 2);
   }
 
@@ -227,6 +233,66 @@ test("bridge manager cleans orphans strictly by stageDir path, runs idle/stale w
     assert.equal(orphanSweeps, 2);
   } finally {
     await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("stop() sweeps leftover cloudflared by exact path only when a Listen Along tunnel was requested", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-bridge-cfsweep-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123"}');
+  const mockScript = path.join(root, "mock-cf.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    function writeMsg(obj) {
+      const body = Buffer.from(JSON.stringify(obj), "utf8");
+      const hdr = Buffer.alloc(4);
+      hdr.writeUInt32LE(body.length, 0);
+      process.stdout.write(Buffer.concat([hdr, body]));
+    }
+    writeMsg({ type: "READY", version: "1.4.1", master: true });
+    process.stdin.on("data", () => {});
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+
+  let sweeps = 0;
+  const make = () =>
+    createBridgeManager({
+      sourceDir: src,
+      stageDir: stage,
+      watchdogIntervalMs: 0,
+      cleanupOrphansFn: async () => {
+        sweeps += 1;
+        return { killed: [] };
+      },
+      spawnFn: (_exe, _args, opts) => spawn(process.execPath, [mockScript], opts),
+    });
+
+  try {
+    // No Listen Along: a normal quit must not pay for a process sweep
+    const quiet = make();
+    quiet.syncSettings({ rpcEnabled: true, listenAlong: false });
+    quiet.start();
+    await waitFor(() => quiet.getStatus().connected);
+    const afterStart = sweeps; // the single startup sweep
+    await quiet.stop();
+    assert.equal(sweeps, afterStart, "stop() must not sweep when no tunnel was requested");
+
+    // Listen Along on: stop() sweeps leftover cloudflared once the bridge is gone
+    const live = make();
+    live.syncSettings({ rpcEnabled: true, listenAlong: true });
+    live.start();
+    await waitFor(() => live.getStatus().connected);
+    const beforeStop = sweeps;
+    await live.stop();
+    assert.equal(sweeps, beforeStop + 1, "stop() should sweep cloudflared after a tunnel was requested");
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -640,7 +706,7 @@ test("bridge manager Slave mode queries live status via refreshStatus() and watc
   }
 });
 
-test("playlist tools never physically reorder YTM's row nodes (newly saved songs must not jump to the bottom)", () => {
+test("playlist tools never physically reorder YTM's row nodes and prefer the visible shelf across SPA navigation", () => {
   const src = fs.readFileSync(
     path.resolve(__dirname, "..", "src/preload/ytm-playlist-tools.js"),
     "utf8"
@@ -649,6 +715,19 @@ test("playlist tools never physically reorder YTM's row nodes (newly saved songs
   assert.doesNotMatch(src, /appendChild\(m\.el\)/, "must not re-append YTM rows");
   assert.match(src, /style\.order/, "sorting must be visual-only via CSS order");
   assert.match(src, /sortMode === "original"/, "Original order must leave the DOM untouched");
+  assert.match(src, /querySelectorAll\("ytmusic-playlist-shelf-renderer"\)/, "must scan all shelves to avoid hidden SPA leftovers");
+  assert.match(src, /isVisibleShelf/, "must prefer visible shelf");
+});
+
+test("main-world script makes greyed-out non-music playlist rows clickable without hijacking menu or links", () => {
+  const src = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/preload/ytm-main-world.js"),
+    "utf8"
+  );
+  assert.match(src, /installNonMusicPlaylistRows/);
+  assert.match(src, /data-ytm-desktop-vid/);
+  assert.match(src, /YTMUSIC-MENU-RENDERER/);
+  assert.doesNotMatch(src, /\.innerHTML\s*=/, "main-world script must stay Trusted Types CSP safe");
 });
 
 test("window-manager overrides will-prevent-unload on ytmView so YTM beforeunload never blocks navigation while playing", () => {

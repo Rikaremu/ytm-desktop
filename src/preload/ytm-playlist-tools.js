@@ -34,12 +34,31 @@ function createPlaylistTools() {
     return p === "/playlist" || p.startsWith("/browse/VL");
   }
 
+  function isVisibleShelf(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.hidden || el.closest("[hidden]")) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 || rect.height > 0 || el.offsetWidth > 0;
+  }
+
   function findShelfContents() {
-    const shelf = document.querySelector("ytmusic-playlist-shelf-renderer");
-    if (!shelf) return null;
-    const contents = shelf.querySelector("#contents");
-    if (!contents) return null;
-    return { shelf, contents };
+    const shelves = Array.from(document.querySelectorAll("ytmusic-playlist-shelf-renderer"));
+    if (shelves.length === 0) return null;
+    // Prefer the currently visible playlist shelf (YTM can keep hidden cached shelves across SPA navigation)
+    let fallback = null;
+    for (const shelf of shelves) {
+      const contents = shelf.querySelector("#contents");
+      if (!contents || !contents.parentElement) continue;
+      if (isVisibleShelf(shelf)) {
+        return { shelf, contents };
+      }
+      if (!fallback || contents.children.length > fallback.contents.children.length) {
+        fallback = { shelf, contents };
+      }
+    }
+    return fallback;
   }
 
   function removeBar() {
@@ -139,6 +158,12 @@ function createPlaylistTools() {
     if (host && host.isConnected) {
       applyFilterAndSort();
       return;
+    }
+
+    for (const stray of document.querySelectorAll("#ytm-desktop-playlist-tools")) {
+      if (stray !== host && stray.parentElement) {
+        stray.parentElement.removeChild(stray);
+      }
     }
 
     host = document.createElement("div");

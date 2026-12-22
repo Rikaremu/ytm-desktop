@@ -1,5 +1,14 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-23 (v1.2.7 — Playable Non-Music Playlist Rows, SPA Playlist Bar Fix & Cloudflared Orphan Sweep)
+
+### Added
+- **Playable Non-Music Videos in Playlists:** Non-music YouTube uploads (e.g. `People & Blogs`) inside playlists are no longer stuck greyed-out and unclickable on `music.youtube.com`. The app un-dims them and lets you click the thumbnail/title (or double-click the row) to play them natively inside YouTube Music via the same `WEB`-client fallback used for pasted links, while leaving the 3-dot menu, like buttons, and artist links untouched.
+
+### Fixed
+- **Playlist Tools Bar Missing After SPA Navigation:** `ytm-playlist-tools.js` now scans all `ytmusic-playlist-shelf-renderer` elements and attaches to the currently visible shelf (cleaning up any stray hidden bars) instead of picking a stale hidden shelf left behind by YouTube Music's SPA router.
+- **Orphaned `cloudflared.exe` Cleanup:** Extended the path-scoped orphan process sweep in `bridge-manager.js` to also terminate any leftover `%APPDATA%\ytm-desktop\bridge\cloudflared.exe` on startup, Reset RPC, and after stopping a Listen Along session — matched strictly by exact executable path so standalone browser `ytm-rpc` tunnels are never affected.
+
 ## Date: 2026-12-21 (v1.2.6 — Fix Newly Saved Songs Not Showing in Playlists)
 
 ### Fixed

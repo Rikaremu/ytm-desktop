@@ -161,6 +161,142 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       return parsed;
     };
 
+    // 3b. Non-music videos inside playlists.
+    //     YouTube Music lists regular YouTube uploads (e.g. People & Blogs) in playlists but renders
+    //     them greyed-out with no play endpoint, so they look dead. We stamp each such row with its
+    //     video id (only readable from the main world via row.data) and make it playable through the
+    //     same WEB-client fallback used for pasted non-music links.
+    (function installNonMusicPlaylistRows() {
+      var NM_VID = new RegExp("^[a-zA-Z0-9_-]{11}$");
+      var NM_LID = new RegExp("^[a-zA-Z0-9_-]{2,64}$");
+      var NM_ATTR = "data-ytm-desktop-vid";
+      var NM_TITLE = "Not on YouTube Music \\u2014 click to play here";
+
+      function isPlaylistPath() {
+        var p = location.pathname || "";
+        return p === "/playlist" || p.indexOf("/browse/VL") === 0;
+      }
+
+      function currentListId() {
+        try {
+          var l = new URLSearchParams(location.search).get("list");
+          if (l && NM_LID.test(l)) return l;
+        } catch (_) {}
+        var p = location.pathname || "";
+        if (p.indexOf("/browse/VL") === 0) {
+          var id = p.slice("/browse/VL".length);
+          if (NM_LID.test(id)) return id;
+        }
+        return null;
+      }
+
+      function ensureCss() {
+        if (document.getElementById("ytm-desktop-nonmusic-css") || !document.head) return;
+        var st = document.createElement("style");
+        st.id = "ytm-desktop-nonmusic-css";
+        st.textContent =
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable]{" +
+          "opacity:1 !important;cursor:pointer;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .title," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .left-items{" +
+          "opacity:1 !important;pointer-events:auto !important;cursor:pointer;}";
+        document.head.appendChild(st);
+      }
+
+      function stampRows() {
+        if (!isPlaylistPath()) return;
+        ensureCss();
+        var rows = document.querySelectorAll("ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer");
+        for (var i = 0; i < rows.length; i++) {
+          var row = rows[i];
+          var vid = null;
+          if (row.hasAttribute("unplayable")) {
+            try {
+              var d = row.data;
+              vid = d && d.playlistItemData && d.playlistItemData.videoId;
+            } catch (_) {}
+          }
+          if (vid && NM_VID.test(vid)) {
+            if (row.getAttribute(NM_ATTR) !== vid) row.setAttribute(NM_ATTR, vid);
+            if (!row.hasAttribute("title")) row.setAttribute("title", NM_TITLE);
+          } else if (row.hasAttribute(NM_ATTR)) {
+            row.removeAttribute(NM_ATTR);
+            if (row.getAttribute("title") === NM_TITLE) row.removeAttribute("title");
+          }
+        }
+      }
+
+      function rowFromEvent(ev) {
+        var path = typeof ev.composedPath === "function" ? ev.composedPath() : [];
+        var row = null;
+        var blocked = false;
+        var onPlayZone = false;
+        for (var i = 0; i < path.length; i++) {
+          var el = path[i];
+          var tag = el && el.tagName;
+          if (!tag) continue;
+          if (tag === "YTMUSIC-MENU-RENDERER" || tag === "YTMUSIC-LIKE-BUTTON-RENDERER" || tag === "A") {
+            blocked = true;
+          }
+          if (
+            tag === "YTMUSIC-ITEM-THUMBNAIL-OVERLAY-RENDERER" ||
+            tag === "YTMUSIC-PLAY-BUTTON-RENDERER" ||
+            tag === "YTMUSIC-THUMBNAIL-RENDERER" ||
+            (el.classList &&
+              (el.classList.contains("left-items") ||
+                el.classList.contains("title-column") ||
+                el.classList.contains("title")))
+          ) {
+            onPlayZone = true;
+          }
+          if (tag === "YTMUSIC-RESPONSIVE-LIST-ITEM-RENDERER") {
+            row = el;
+            break;
+          }
+        }
+        if (!row || blocked || !row.hasAttribute(NM_ATTR)) return null;
+        return { row: row, onPlayZone: onPlayZone };
+      }
+
+      function playNonMusic(vid) {
+        var list = currentListId();
+        var target = "/watch?v=" + vid + (list ? "&list=" + encodeURIComponent(list) : "");
+        try {
+          var app = document.querySelector("ytmusic-app");
+          if (app) {
+            app.dispatchEvent(
+              new CustomEvent("yt-navigate", {
+                detail: { endpoint: { watchEndpoint: { videoId: vid, playlistId: list || undefined } } },
+                bubbles: true,
+                composed: true,
+              })
+            );
+          }
+        } catch (_) {}
+        // If YouTube Music's router ignored the SPA navigation, fall back to a normal navigation.
+        setTimeout(function () {
+          var cur = null;
+          try { cur = new URLSearchParams(location.search).get("v"); } catch (_) {}
+          if (location.pathname !== "/watch" || cur !== vid) location.assign(target);
+        }, 350);
+      }
+
+      function onRowActivate(ev, requirePlayZone) {
+        var hit = rowFromEvent(ev);
+        if (!hit) return;
+        if (requirePlayZone && !hit.onPlayZone) return;
+        var vid = hit.row.getAttribute(NM_ATTR);
+        if (!vid || !NM_VID.test(vid)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        playNonMusic(vid);
+      }
+
+      document.addEventListener("click", function (ev) { onRowActivate(ev, true); }, true);
+      document.addEventListener("dblclick", function (ev) { onRowActivate(ev, false); }, true);
+      setInterval(stampRows, 1000);
+    })();
+
     // 4. Strict opt-in, DRM/EME-aware 10-band Web Audio Equalizer
     let audioCtx = null;
     let preampNode = null;

@@ -157,15 +157,18 @@ function execFileAsync(cmd, args, opts = {}) {
   });
 }
 
-// Terminates ONLY orphaned ytm_bridge.exe processes launched from this app's own stageDir,
-// never touching browser-extension bridges installed elsewhere.
+// Terminates ONLY orphaned processes launched from this app's own stageDir (the bundled
+// ytm_bridge.exe and the cloudflared.exe tunnel it spawns), matched by full executable path so a
+// browser-extension ytm-rpc install (%APPDATA%\ytm-rpc) is never touched.
+const ORPHAN_SWEEP_EXES = Object.freeze(["ytm_bridge.exe", "cloudflared.exe"]);
+
 async function cleanupOrphanBridges(stageDir, { excludePid = null, execFn = execFileAsync } = {}) {
   if (process.platform !== "win32" || !stageDir) return { killed: [] };
-  const targetExe = path.resolve(stageDir, "ytm_bridge.exe").toLowerCase();
+  const targets = ORPHAN_SWEEP_EXES.map((name) => path.resolve(stageDir, name).toLowerCase());
   const psScript =
-    "$t = $env:YTM_BRIDGE_TARGET; " +
-    "Get-CimInstance Win32_Process -Filter \"Name='ytm_bridge.exe'\" -ErrorAction SilentlyContinue | " +
-    "Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant() -eq $t } | " +
+    "$t = $env:YTM_BRIDGE_TARGETS.Split('|'); " +
+    "Get-CimInstance Win32_Process -Filter \"Name='ytm_bridge.exe' OR Name='cloudflared.exe'\" -ErrorAction SilentlyContinue | " +
+    "Where-Object { $_.ExecutablePath -and ($t -contains $_.ExecutablePath.ToLowerInvariant()) } | " +
     "ForEach-Object { $_.ProcessId }";
 
   const { stdout } = await execFn(
@@ -173,7 +176,7 @@ async function cleanupOrphanBridges(stageDir, { excludePid = null, execFn = exec
     ["-NoProfile", "-NonInteractive", "-Command", psScript],
     {
       timeout: 3500,
-      env: { ...process.env, YTM_BRIDGE_TARGET: targetExe },
+      env: { ...process.env, YTM_BRIDGE_TARGETS: targets.join("|") },
     }
   );
 
@@ -229,6 +232,7 @@ function createBridgeManager({
   let clearedIdle = false;
   let syncRequestedForStateAt = 0;
   let didInitialOrphanSweep = false;
+  let tunnelEverRequested = false; // cloudflared may have been spawned by the bridge this session
 
   const status = {
     connected: false,
@@ -443,6 +447,7 @@ function createBridgeManager({
         status.tunnelError = null;
       }
       send({ type: "TUNNEL_ON" });
+      tunnelEverRequested = true;
       startTunnelPoll();
     } else {
       stopTunnelPoll();
@@ -678,7 +683,7 @@ function createBridgeManager({
     resetLiveStatusFields();
     emitStatus();
 
-    if (!proc) return Promise.resolve();
+    if (!proc) return sweepCloudflaredAfterStop();
 
     return new Promise((resolve) => {
       let done = false;
@@ -711,7 +716,18 @@ function createBridgeManager({
           proc.kill();
         } catch (_) {}
       }
-    });
+    }).then(sweepCloudflaredAfterStop);
+  }
+
+  // The bridge is supposed to take cloudflared down with it, but a slow/forced bridge exit can leave
+  // the tunnel process running (holding a public Listen Along URL). Sweep it by exact path once the
+  // bridge is gone, but only if a tunnel was ever requested so normal quits stay instant.
+  function sweepCloudflaredAfterStop() {
+    if (!tunnelEverRequested) return Promise.resolve();
+    tunnelEverRequested = false;
+    return Promise.resolve()
+      .then(() => runOrphanCleanup(stageDir))
+      .catch(() => {});
   }
 
   function getStatus() {
