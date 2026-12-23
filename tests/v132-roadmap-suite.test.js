@@ -466,3 +466,53 @@ test("v1.3.2 bundles ytm-rpc v1.5.0 config (youtube_client_id + isolated port 28
   await mgr.stop();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("v1.4.0 local listening stats-core, stats-store, and new playlist sort modes work cleanly", () => {
+  const {
+    createEmptyStats,
+    recordTrackPlay,
+    summarizeStats,
+    formatListenDuration,
+  } = require("../src/shared/stats-core");
+  const { createStatsStore } = require("../src/main/stats-store");
+  const { sortPlaylistEntries } = require("../src/shared/playlist-tools-core");
+
+  const s = createEmptyStats();
+  recordTrackPlay(s, { videoId: "aaaaaaaaaaa", title: "Song A", artist: "Artist 1", listenedSec: 180 }, 1000);
+  recordTrackPlay(s, { videoId: "aaaaaaaaaaa", title: "Song A", artist: "Artist 1", listenedSec: 180 }, 2000);
+  recordTrackPlay(s, { videoId: "bbbbbbbbbbb", title: "Song B", artist: "Artist 2", listenedSec: 120 }, 3000);
+  const sum = summarizeStats(s, 5);
+  assert.equal(sum.totalPlays, 3);
+  assert.equal(sum.totalListenSec, 480);
+  assert.equal(sum.topTracks[0].videoId, "aaaaaaaaaaa");
+  assert.equal(sum.topTracks[0].playCount, 2);
+  assert.equal(formatListenDuration(3720), "1h 2m");
+
+  // Playlist sort modes: reverse, most_played, least_played, recently_played, artist_desc
+  const rows = [
+    { origIndex: 0, title: "Alpha", artist: "A", playCount: 1, lastPlayedAt: 100 },
+    { origIndex: 1, title: "Beta", artist: "Z", playCount: 5, lastPlayedAt: 50 },
+    { origIndex: 2, title: "Gamma", artist: "M", playCount: 0, lastPlayedAt: 0 },
+  ];
+  assert.deepEqual(sortPlaylistEntries(rows, "reverse").map((r) => r.origIndex), [2, 1, 0]);
+  assert.deepEqual(sortPlaylistEntries(rows, "most_played").map((r) => r.origIndex), [1, 0, 2]);
+  assert.deepEqual(sortPlaylistEntries(rows, "least_played").map((r) => r.origIndex), [2, 0, 1]);
+  assert.deepEqual(sortPlaylistEntries(rows, "recently_played").map((r) => r.origIndex), [0, 1, 2]);
+  assert.deepEqual(sortPlaylistEntries(rows, "artist_desc").map((r) => r.origIndex), [1, 2, 0]);
+
+  // Persistent stats-store counts a play after >= 25s active listening
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-stats-"));
+  let clock = 10_000;
+  const store = createStatsStore(path.join(tmp, "stats.json"), { now: () => clock });
+  store.onPlaybackState({ type: "STATE", videoId: "ccccccccccc", title: "Track C", artist: "Art C", duration: 200, paused: false, isLive: false });
+  clock += 15_000;
+  store.onPlaybackState({ type: "STATE", videoId: "ccccccccccc", title: "Track C", artist: "Art C", duration: 200, paused: false, isLive: false });
+  assert.equal(store.getSummary().totalPlays, 0);
+  clock += 15_000;
+  store.onPlaybackState({ type: "STATE", videoId: "ccccccccccc", title: "Track C", artist: "Art C", duration: 200, paused: false, isLive: false });
+  assert.equal(store.getSummary().totalPlays, 1);
+  assert.equal(store.getPlayMap().byVideoId.ccccccccccc.playCount, 1);
+  store.flush();
+  assert.ok(fs.existsSync(path.join(tmp, "stats.json")));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

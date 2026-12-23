@@ -23,16 +23,22 @@
 
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="rpc">Social</button>
-      <button class="tab" data-tab="playback">Playback</button>
-      <button class="tab" data-tab="eq">Equalizer</button>
+      <button class="tab" data-tab="eq">Audio</button>
+      <button class="tab" data-tab="tools">Tools</button>
+      <button class="tab" data-tab="playback">App</button>
       <button class="tab" data-tab="appearance">Themes</button>
     </nav>
 
     <div class="search-bar">
-      <input id="inp-settings-filter" class="search-input" type="search" placeholder="Search settings…" aria-label="Search settings">
+      <div class="search-row">
+        <input id="inp-settings-filter" class="search-input" type="search" placeholder="Search all settings (reverb, hotkeys, stats, themes)…" aria-label="Search settings">
+        <button id="btn-clear-search" class="search-clear hidden" type="button" title="Clear search">&times;</button>
+      </div>
+      <div id="search-meta" class="search-meta hidden"></div>
     </div>
 
     <main class="content">
+      <div id="search-empty" class="search-empty hidden">No settings match your search.</div>
       <!-- RPC & Listen Along -->
       <section id="tab-rpc" class="panel">
         <div class="status-card" id="bridge-status-card">
@@ -302,8 +308,8 @@
         </div>
       </section>
 
-      <!-- Playback, Adblock, SponsorBlock & System -->
-      <section id="tab-playback" class="panel hidden">
+      <!-- App: Adblock, Enhancements, Behavior, Hotkeys & System -->
+      <section id="tab-playback" class="panel hidden" data-panel-label="App">
         <div class="sec-title">Adblock &amp; Enhancements</div>
         <div class="row">
           <div class="row-text">
@@ -411,73 +417,7 @@
         </div>
 
         <div class="divider"></div>
-        <div class="sec-title">Audio &amp; Playback</div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Smooth Fade Transitions</div>
-            <div class="row-desc">Fade volume gently between tracks (DRM-safe)</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-fade">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div id="fade-row" class="preamp-row hidden">
-          <span class="small-label">Fade</span>
-          <input id="rng-fade" type="range" min="1" max="6" step="0.5" value="3">
-          <span id="lbl-fade" class="db-val">3s</span>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Exponential &amp; Precise Volume</div>
-            <div class="row-desc">Smooth low-volume curve + scroll-wheel fine steps</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-exp-vol">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="eq-top">
-          <label class="small-label" for="sel-vol-step">Scroll Step</label>
-          <select id="sel-vol-step" class="select-input">
-            <option value="1">1% (ultra-fine)</option>
-            <option value="2">2% (default)</option>
-            <option value="5">5% (fast)</option>
-          </select>
-        </div>
-
-        <div class="sleep-box">
-          <div class="status-line">
-            <span class="row-title">Playback Speed &amp; Pitch</span>
-            <div class="inline-num-wrap">
-              <input id="inp-speed" class="text-input num-sm" type="number" min="0.0625" max="16" step="0.05" value="1" title="Custom speed (0.0625× to 16×)">
-              <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
-            </div>
-          </div>
-          <div class="preamp-row">
-            <span class="small-label">Speed</span>
-            <input id="rng-speed" type="range" min="0.25" max="4" step="0.05" value="1">
-            <span id="lbl-speed" class="db-val">1.00×</span>
-          </div>
-          <div class="row">
-            <div class="row-text">
-              <div class="row-desc">Preserve Pitch (turn off for slowed/nightcore pitch shift)</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="chk-pitch">
-              <span class="slider"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="stream-pill">
-          <span class="small-label">Stream</span>
-          <span id="stream-info-lbl" class="stream-val">Play a track to inspect audio codec</span>
-        </div>
+        <div class="sec-title">Playback Behavior</div>
 
         <div class="row">
           <div class="row-text">
@@ -512,18 +452,208 @@
           </label>
         </div>
 
-        <div class="sleep-box">
-          <div class="row-title">Audio Output Device</div>
-          <div class="tunnel-row">
-            <select id="sel-audio-out" class="select-input">
-              <option value="">System Default</option>
-            </select>
-            <button id="btn-refresh-audio" type="button" class="btn btn-ghost">Refresh</button>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Resume Last Track on Launch</div>
+            <div class="row-desc">Reopen your last played song &amp; timestamp next time</div>
           </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-resume-track">
+            <span class="slider"></span>
+          </label>
         </div>
 
         <div class="divider"></div>
-        <div class="sec-title">Tools &amp; Playlists</div>
+        <div class="sec-title">Window, Hotkeys &amp; System</div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Mini-Player Live Synced Lyrics</div>
+            <div class="row-desc">Show the active karaoke lyric line inside the Mini-Player</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-mini-lyrics">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Track Notifications</div>
+            <div class="row-desc">Silent Windows toast on track change while unfocused</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-notif">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Global Hotkeys</div>
+            <div class="row-desc">System-wide shortcuts (click a box below to customize)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-hotkeys">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="hotkeys-box" class="lfm-box hidden">
+          <div class="hk-grid">
+            <span class="small-label">Play / Pause</span>
+            <input id="inp-hk-play" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+            <span class="small-label">Previous</span>
+            <input id="inp-hk-prev" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+            <span class="small-label">Next</span>
+            <input id="inp-hk-next" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
+          </div>
+          <details class="addon-details">
+            <summary>More shortcuts (Backspace to unbind)</summary>
+            <div class="hk-grid hk-more">
+              <span class="small-label">Volume Up</span>
+              <input id="inp-hk-volUp" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Volume Down</span>
+              <input id="inp-hk-volDown" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Mute</span>
+              <input id="inp-hk-mute" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Like</span>
+              <input id="inp-hk-like" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Dislike</span>
+              <input id="inp-hk-dislike" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Seek -10s</span>
+              <input id="inp-hk-seekBack" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Seek +10s</span>
+              <input id="inp-hk-seekForward" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Mini-Player</span>
+              <input id="inp-hk-toggleMini" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Lyrics</span>
+              <input id="inp-hk-toggleLyrics" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Loop Set A</span>
+              <input id="inp-hk-abSetA" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Loop Set B</span>
+              <input id="inp-hk-abSetB" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+            </div>
+          </details>
+          <div class="btn-row">
+            <button id="btn-hk-reset" type="button" class="btn btn-ghost">Reset Defaults</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Auto-Pause on Lock Screen</div>
+            <div class="row-desc">Pause music automatically when locking Windows (Win+L)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-lock-pause">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Fullscreen Focus Mode</div>
+            <div class="row-desc">Toggle borderless fullscreen anytime with F11</div>
+          </div>
+          <button id="btn-fullscreen" type="button" class="btn btn-ghost">Toggle F11</button>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Minimize to System Tray</div>
+            <div class="row-desc">Keep playing when closing the main window</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-tray">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Start with Windows</div>
+            <div class="row-desc">Launch automatically on sign-in</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-startup">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Start Minimized to Tray</div>
+            <div class="row-desc">Boot silently in the background without opening the window</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-start-min">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="sleep-box">
+          <div class="row-title">Backup, Restore &amp; Migration</div>
+          <div class="row-desc">Export or restore settings JSON (secrets excluded) or migrate toggles from Pear Desktop</div>
+          <div class="btn-row">
+            <button id="btn-settings-export" type="button" class="btn btn-ghost">Export JSON</button>
+            <button id="btn-settings-import" type="button" class="btn btn-ghost">Import JSON</button>
+            <button id="btn-pear-import" type="button" class="btn btn-ghost">Import Pear Config</button>
+          </div>
+          <div id="lbl-migration-msg" class="row-desc hidden"></div>
+        </div>
+
+        <div class="danger-box">
+          <div class="row-text">
+            <div class="row-title">Google Sign-In Troubleshooting</div>
+            <div class="row-desc">Clears cookies &amp; reloads if Google blocks sign-in</div>
+          </div>
+          <button id="btn-reset-login" class="btn btn-danger">Reset Login Session</button>
+        </div>
+      </section>
+
+      <!-- Tools: Listening Stats, Sleep Timer, A-B Loop, Hot-Cues, Blocklist & Importer -->
+      <section id="tab-tools" class="panel hidden" data-panel-label="Tools">
+        <div class="sec-title">Local Listening Stats</div>
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Your Listening Summary</span>
+            <div class="status-actions">
+              <button id="btn-stats-refresh" type="button" class="btn-mini-action">Refresh</button>
+              <button id="btn-stats-export" type="button" class="btn-mini-action">Export</button>
+              <button id="btn-stats-reset" type="button" class="btn-mini-action">Reset</button>
+            </div>
+          </div>
+          <div class="stats-kpis">
+            <div class="stat-kpi">
+              <div id="stat-total-plays" class="stat-kpi-val">0</div>
+              <div class="stat-kpi-lbl">Plays</div>
+            </div>
+            <div class="stat-kpi">
+              <div id="stat-total-time" class="stat-kpi-val">0m</div>
+              <div class="stat-kpi-lbl">Listened</div>
+            </div>
+            <div class="stat-kpi">
+              <div id="stat-unique-tracks" class="stat-kpi-val">0</div>
+              <div class="stat-kpi-lbl">Tracks</div>
+            </div>
+          </div>
+          <div class="row-desc">100% local · powers "Most Played" &amp; "Recently Played" sorting in playlists</div>
+          <details class="addon-details">
+            <summary>Top Songs &amp; Artists</summary>
+            <div class="addon-body">
+              <div class="small-label">Top Tracks</div>
+              <div id="stats-top-tracks" class="stats-list"></div>
+              <div class="small-label">Top Artists</div>
+              <div id="stats-top-artists" class="stats-list"></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="divider"></div>
+        <div class="sec-title">Session &amp; Practice Tools</div>
 
         <div class="sleep-box">
           <div class="status-line">
@@ -609,6 +739,9 @@
           <div id="blocklist-chips" class="chip-grid"></div>
         </div>
 
+        <div class="divider"></div>
+        <div class="sec-title">Links &amp; Playlist Importer</div>
+
         <div class="sleep-box">
           <div class="row-title">Open YouTube / Spotify / SoundCloud Link</div>
           <div class="row-desc">Paste any YouTube, Spotify, SoundCloud, Apple Music, or Bandcamp URL (or paste straight into YTM's search bar)</div>
@@ -630,176 +763,96 @@
           <div id="imp-status" class="row-desc hidden"></div>
           <div id="imp-bar-wrap" class="bar-bg hidden"><div id="imp-bar-fill" class="bar-fill"></div></div>
         </div>
-
-        <div class="divider"></div>
-        <div class="sec-title">Window &amp; System</div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Mini-Player Live Synced Lyrics</div>
-            <div class="row-desc">Show the active karaoke lyric line inside the Mini-Player</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-mini-lyrics">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Track Notifications</div>
-            <div class="row-desc">Silent Windows toast on track change while unfocused</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-notif">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Global Hotkeys</div>
-            <div class="row-desc">System-wide shortcuts (click a box below to customize)</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-hotkeys">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div id="hotkeys-box" class="lfm-box hidden">
-          <div class="hk-grid">
-            <span class="small-label">Play / Pause</span>
-            <input id="inp-hk-play" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
-            <span class="small-label">Previous</span>
-            <input id="inp-hk-prev" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
-            <span class="small-label">Next</span>
-            <input id="inp-hk-next" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
-          </div>
-          <details class="addon-details">
-            <summary>More shortcuts (Backspace to unbind)</summary>
-            <div class="hk-grid hk-more">
-              <span class="small-label">Volume Up</span>
-              <input id="inp-hk-volUp" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Volume Down</span>
-              <input id="inp-hk-volDown" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Mute</span>
-              <input id="inp-hk-mute" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Like</span>
-              <input id="inp-hk-like" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Dislike</span>
-              <input id="inp-hk-dislike" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Seek -10s</span>
-              <input id="inp-hk-seekBack" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Seek +10s</span>
-              <input id="inp-hk-seekForward" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Mini-Player</span>
-              <input id="inp-hk-toggleMini" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Lyrics</span>
-              <input id="inp-hk-toggleLyrics" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Loop Set A</span>
-              <input id="inp-hk-abSetA" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-              <span class="small-label">Loop Set B</span>
-              <input id="inp-hk-abSetB" class="text-input hk-input" type="text" readonly placeholder="Unbound">
-            </div>
-          </details>
-          <div class="btn-row">
-            <button id="btn-hk-reset" type="button" class="btn btn-ghost">Reset Defaults</button>
-          </div>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Resume Last Track on Launch</div>
-            <div class="row-desc">Reopen your last played song &amp; timestamp next time</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-resume-track">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Auto-Pause on Lock Screen</div>
-            <div class="row-desc">Pause music automatically when locking Windows (Win+L)</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-lock-pause">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Fullscreen Focus Mode</div>
-            <div class="row-desc">Toggle borderless fullscreen anytime with F11</div>
-          </div>
-          <button id="btn-fullscreen" type="button" class="btn btn-ghost">Toggle F11</button>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Minimize to System Tray</div>
-            <div class="row-desc">Keep playing when closing the main window</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-tray">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Start with Windows</div>
-            <div class="row-desc">Launch automatically on sign-in</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-startup">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="row">
-          <div class="row-text">
-            <div class="row-title">Start Minimized to Tray</div>
-            <div class="row-desc">Boot silently in the background without opening the window</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="chk-start-min">
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="sleep-box">
-          <div class="row-title">Backup, Restore &amp; Migration</div>
-          <div class="row-desc">Export or restore settings JSON (secrets excluded) or migrate toggles from Pear Desktop</div>
-          <div class="btn-row">
-            <button id="btn-settings-export" type="button" class="btn btn-ghost">Export JSON</button>
-            <button id="btn-settings-import" type="button" class="btn btn-ghost">Import JSON</button>
-            <button id="btn-pear-import" type="button" class="btn btn-ghost">Import Pear Config</button>
-          </div>
-          <div id="lbl-migration-msg" class="row-desc hidden"></div>
-        </div>
-
-        <div class="danger-box">
-          <div class="row-text">
-            <div class="row-title">Google Sign-In Troubleshooting</div>
-            <div class="row-desc">Clears cookies &amp; reloads if Google blocks sign-in</div>
-          </div>
-          <button id="btn-reset-login" class="btn btn-danger">Reset Login Session</button>
-        </div>
       </section>
 
-      <!-- 10-Band Equalizer & Audio FX Rack -->
-      <section id="tab-eq" class="panel hidden">
+      <!-- Audio: Volume, Speed, Output, Equalizer & Audio FX Rack -->
+      <section id="tab-eq" class="panel hidden" data-panel-label="Audio">
         <div id="eme-banner" class="eme-banner hidden">
           <div class="eme-title">DRM-Protected Track Detected</div>
           <div class="eme-desc">Chromium mutes Widevine tracks routed through Web Audio EQ/FX. Disable EQ &amp; FX and reload to restore audio at the same timestamp.</div>
           <button id="btn-eme-recover" class="btn btn-red">Disable EQ/FX &amp; Reload Track</button>
         </div>
+
+        <div class="sec-title">Playback Audio (DRM-Safe)</div>
+
+        <div class="stream-pill">
+          <span class="small-label">Stream</span>
+          <span id="stream-info-lbl" class="stream-val">Play a track to inspect audio codec</span>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Smooth Fade Transitions</div>
+            <div class="row-desc">Fade volume gently between tracks (DRM-safe)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-fade">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="fade-row" class="preamp-row hidden">
+          <span class="small-label">Fade</span>
+          <input id="rng-fade" type="range" min="1" max="6" step="0.5" value="3">
+          <span id="lbl-fade" class="db-val">3s</span>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Exponential &amp; Precise Volume</div>
+            <div class="row-desc">Smooth low-volume curve + scroll-wheel fine steps</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-exp-vol">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-vol-step">Scroll Step</label>
+          <select id="sel-vol-step" class="select-input">
+            <option value="1">1% (ultra-fine)</option>
+            <option value="2">2% (default)</option>
+            <option value="5">5% (fast)</option>
+          </select>
+        </div>
+
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Playback Speed &amp; Pitch</span>
+            <div class="inline-num-wrap">
+              <input id="inp-speed" class="text-input num-sm" type="number" min="0.0625" max="16" step="0.05" value="1" title="Custom speed (0.0625× to 16×)">
+              <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
+            </div>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Speed</span>
+            <input id="rng-speed" type="range" min="0.25" max="4" step="0.05" value="1">
+            <span id="lbl-speed" class="db-val">1.00×</span>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Preserve Pitch (turn off for slowed/nightcore pitch shift)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-pitch">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Audio Output Device</div>
+          <div class="tunnel-row">
+            <select id="sel-audio-out" class="select-input">
+              <option value="">System Default</option>
+            </select>
+            <button id="btn-refresh-audio" type="button" class="btn btn-ghost">Refresh</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="sec-title">10-Band Equalizer (Opt-In Web Audio)</div>
 
         <div class="row">
           <div class="row-text">

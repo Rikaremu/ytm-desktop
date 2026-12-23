@@ -819,6 +819,7 @@ const pageLoadedAt = Date.now();
 const playlistTools = createPlaylistTools({
   onTrueShuffle: (videoIds) => ipcRenderer.invoke(IPC.PLAYLIST_TRUE_SHUFFLE, videoIds),
   onRecommend: (payload) => ipcRenderer.invoke(IPC.PLAYLIST_RECOMMEND, payload),
+  getPlayMap: () => ipcRenderer.invoke(IPC.STATS_PLAY_MAP_GET),
 });
 let abFastInterval = null;
 let sleepFadeTimer = null;

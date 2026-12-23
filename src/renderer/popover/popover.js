@@ -52,21 +52,35 @@ function scheduleEqSave(eqPatch, immediate = false) {
 const tabBtns = document.querySelectorAll(".tab");
 const panels = {
   rpc: document.getElementById("tab-rpc"),
-  playback: document.getElementById("tab-playback"),
   eq: document.getElementById("tab-eq"),
+  tools: document.getElementById("tab-tools"),
+  playback: document.getElementById("tab-playback"),
   appearance: document.getElementById("tab-appearance"),
 };
 const inpSettingsFilter = document.getElementById("inp-settings-filter");
+const btnClearSearch = document.getElementById("btn-clear-search");
+const searchMeta = document.getElementById("search-meta");
+const searchEmpty = document.getElementById("search-empty");
 let activeTabKey = "rpc";
 
 function applySettingsFilter() {
   const q = inpSettingsFilter ? inpSettingsFilter.value.trim().toLowerCase() : "";
   const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+  if (btnClearSearch) btnClearSearch.classList.toggle("hidden", terms.length === 0);
+
+  let totalMatches = 0;
   for (const [key, panel] of Object.entries(panels)) {
+    if (!panel) continue;
     const children = Array.from(panel.children);
     if (terms.length === 0) {
       panel.classList.toggle("hidden", key !== activeTabKey);
-      for (const child of children) child.classList.remove("filter-hidden");
+      for (const child of children) {
+        child.classList.remove("filter-hidden");
+        if (child.tagName === "DETAILS" && child.dataset.searchOpened === "1") {
+          child.open = false;
+          delete child.dataset.searchOpened;
+        }
+      }
       continue;
     }
     let anyMatch = false;
@@ -78,10 +92,38 @@ function applySettingsFilter() {
       const txt = (child.textContent || "").toLowerCase();
       const matched = terms.every((t) => txt.includes(t));
       child.classList.toggle("filter-hidden", !matched);
-      if (matched) anyMatch = true;
+      if (matched) {
+        anyMatch = true;
+        totalMatches += 1;
+        if (child.tagName === "DETAILS" && !child.open) {
+          child.open = true;
+          child.dataset.searchOpened = "1";
+        }
+      }
     }
     panel.classList.toggle("hidden", !anyMatch);
   }
+
+  if (searchMeta) {
+    searchMeta.classList.toggle("hidden", terms.length === 0);
+    if (terms.length > 0) {
+      searchMeta.textContent =
+        totalMatches === 1 ? "1 matching setting across all tabs" : `${totalMatches} matching settings across all tabs`;
+    }
+  }
+  if (searchEmpty) {
+    searchEmpty.classList.toggle("hidden", terms.length === 0 || totalMatches > 0);
+  }
+}
+
+if (btnClearSearch) {
+  btnClearSearch.addEventListener("click", () => {
+    if (inpSettingsFilter) {
+      inpSettingsFilter.value = "";
+      inpSettingsFilter.focus();
+    }
+    applySettingsFilter();
+  });
 }
 
 tabBtns.forEach((btn) => {
@@ -288,6 +330,17 @@ const chkUiCompactSide = document.getElementById("chk-ui-compact-side");
 const chkUiHidePodcasts = document.getElementById("chk-ui-hide-podcasts");
 const chkUiPerf = document.getElementById("chk-ui-perf");
 const chkUiUnobtrusive = document.getElementById("chk-ui-unobtrusive");
+
+const statTotalPlays = document.getElementById("stat-total-plays");
+const statTotalTime = document.getElementById("stat-total-time");
+const statUniqueTracks = document.getElementById("stat-unique-tracks");
+const statsTopTracks = document.getElementById("stats-top-tracks");
+const statsTopArtists = document.getElementById("stats-top-artists");
+const btnStatsRefresh = document.getElementById("btn-stats-refresh");
+const btnStatsExport = document.getElementById("btn-stats-export");
+const btnStatsReset = document.getElementById("btn-stats-reset");
+let statsResetArmed = false;
+let statsResetTimer = null;
 
 let currentTrackMeta = null;
 let fxSaveTimer = null;
@@ -1222,6 +1275,97 @@ chkUiHidePodcasts.addEventListener("change", () => savePatch({ uiTweaks: { hideP
 chkUiPerf.addEventListener("change", () => savePatch({ uiTweaks: { performanceMode: chkUiPerf.checked } }));
 chkUiUnobtrusive.addEventListener("change", () => savePatch({ uiTweaks: { unobtrusivePlayer: chkUiUnobtrusive.checked } }));
 
+function renderStatsSummary(st) {
+  const s = st || { totalPlays: 0, totalListenSec: 0, uniqueTracks: 0, topTracks: [], topArtists: [] };
+  if (statTotalPlays) statTotalPlays.textContent = String(s.totalPlays || 0);
+  if (statTotalTime) statTotalTime.textContent = window.popoverApi.formatListenDuration(s.totalListenSec || 0);
+  if (statUniqueTracks) statUniqueTracks.textContent = String(s.uniqueTracks || 0);
+
+  if (statsTopTracks) {
+    statsTopTracks.textContent = "";
+    const list = Array.isArray(s.topTracks) ? s.topTracks : [];
+    if (list.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "row-desc";
+      empty.textContent = "No plays recorded yet — listen for 25s+ to start tracking.";
+      statsTopTracks.appendChild(empty);
+    } else {
+      for (const t of list.slice(0, 6)) {
+        const row = document.createElement("div");
+        row.className = "stat-row";
+        const name = document.createElement("span");
+        name.className = "stat-row-name";
+        name.textContent = t.artist ? `${t.title} — ${t.artist}` : t.title || "Untitled";
+        const val = document.createElement("span");
+        val.className = "stat-row-val";
+        val.textContent = `${t.playCount}×`;
+        row.append(name, val);
+        statsTopTracks.appendChild(row);
+      }
+    }
+  }
+
+  if (statsTopArtists) {
+    statsTopArtists.textContent = "";
+    const list = Array.isArray(s.topArtists) ? s.topArtists : [];
+    if (list.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "row-desc";
+      empty.textContent = "No artist stats yet.";
+      statsTopArtists.appendChild(empty);
+    } else {
+      for (const a of list.slice(0, 6)) {
+        const row = document.createElement("div");
+        row.className = "stat-row";
+        const name = document.createElement("span");
+        name.className = "stat-row-name";
+        name.textContent = a.name || "Unknown";
+        const val = document.createElement("span");
+        val.className = "stat-row-val";
+        val.textContent = `${a.playCount}× · ${window.popoverApi.formatListenDuration(a.totalSec || 0)}`;
+        row.append(name, val);
+        statsTopArtists.appendChild(row);
+      }
+    }
+  }
+}
+
+async function refreshStatsView() {
+  const st = await window.popoverApi.getStats().catch(() => null);
+  renderStatsSummary(st);
+}
+
+if (btnStatsRefresh) {
+  btnStatsRefresh.addEventListener("click", refreshStatsView);
+}
+if (btnStatsExport) {
+  btnStatsExport.addEventListener("click", async () => {
+    const res = await window.popoverApi.exportStats().catch(() => null);
+    if (res && res.ok) {
+      btnStatsExport.textContent = "Saved!";
+      setTimeout(() => { btnStatsExport.textContent = "Export"; }, 1300);
+    }
+  });
+}
+if (btnStatsReset) {
+  btnStatsReset.addEventListener("click", async () => {
+    if (!statsResetArmed) {
+      statsResetArmed = true;
+      btnStatsReset.textContent = "Confirm?";
+      if (statsResetTimer) clearTimeout(statsResetTimer);
+      statsResetTimer = setTimeout(() => {
+        statsResetArmed = false;
+        btnStatsReset.textContent = "Reset";
+      }, 3500);
+      return;
+    }
+    statsResetArmed = false;
+    const st = await window.popoverApi.resetStats().catch(() => null);
+    btnStatsReset.textContent = "Reset";
+    renderStatsSummary(st);
+  });
+}
+
 function renderAudioDevices() {
   const savedId = (settings && settings.audioOutputDeviceId) || "";
   selAudioOut.textContent = "";
@@ -1923,8 +2067,9 @@ Promise.all([
   window.popoverApi.getAudioDevices(),
   window.popoverApi.getAdblockStatus(),
   window.popoverApi.getStreamInfo(),
+  window.popoverApi.getStats(),
 ])
-  .then(([s, status, eme, update, sleep, abLoop, compSt, devs, abSt, streamRes]) => {
+  .then(([s, status, eme, update, sleep, abLoop, compSt, devs, abSt, streamRes, statsRes]) => {
     settings = s;
     bridgeStatus = status || bridgeStatus;
     companionStatus = compSt || null;
@@ -1932,6 +2077,7 @@ Promise.all([
     if (streamRes && streamRes.track) currentTrackMeta = streamRes.track;
     renderAdblockStatus(abSt);
     renderStreamInfo(streamRes && streamRes.stream ? streamRes.stream : null);
+    renderStatsSummary(statsRes);
     emeBanner.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdateState(update, false);
     renderSleepTimer(sleep);

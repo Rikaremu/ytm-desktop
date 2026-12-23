@@ -18,6 +18,7 @@ const {
   parsePearDesktopConfig,
 } = require("../shared/migration-core");
 const { createSettingsStore } = require("./settings-store");
+const { createStatsStore } = require("./stats-store");
 const { applySessionHardening } = require("./session-hardening");
 const { createBridgeManager } = require("./bridge-manager");
 const { hasCloudflared, ensureCloudflared } = require("./cloudflared");
@@ -82,6 +83,7 @@ let windowManager = null;
 let bridgeManager = null;
 let osIntegration = null;
 let settingsStore = null;
+let statsStore = null;
 let adblocker = null;
 let sponsorBlock = null;
 let rydClient = null;
@@ -923,6 +925,38 @@ function registerIpcHandlers(ytmSession) {
     return { ok: true, count: ids.length, url: target };
   });
 
+  ipcMain.handle(IPC.STATS_GET, (ev) => {
+    if (!isTrustedUiSender(ev) || !statsStore) return null;
+    return statsStore.getSummary(8);
+  });
+
+  ipcMain.handle(IPC.STATS_PLAY_MAP_GET, (ev) => {
+    if (!isYtmSender(ev) || !statsStore) return { byVideoId: {}, byTitleArtist: {} };
+    return statsStore.getPlayMap();
+  });
+
+  ipcMain.handle(IPC.STATS_RESET, (ev) => {
+    if (!isTrustedUiSender(ev) || !statsStore) return null;
+    return statsStore.reset();
+  });
+
+  ipcMain.handle(IPC.STATS_EXPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !statsStore) return { ok: false };
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const picked = await dialog.showSaveDialog(win || undefined, {
+      title: "Export Local Listening Stats",
+      defaultPath: "ytm-desktop-listening-stats.json",
+      filters: [{ name: "JSON Stats", extensions: ["json"] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+    try {
+      fs.writeFileSync(picked.filePath, statsStore.exportJson(), "utf8");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to export stats" };
+    }
+  });
+
   ipcMain.on(IPC.TOGGLE_FULLSCREEN, (ev) => {
     if (isTrustedUiSender(ev) && windowManager) windowManager.toggleFullscreen();
   });
@@ -1033,6 +1067,7 @@ function registerIpcHandlers(ytmSession) {
       osIntegration.showTrackNotification(msg.data);
       windowManager.setWindowTitle(formatWindowTitle(msg.data));
       if (sleepTimer) sleepTimer.onTrackUpdate(msg.data);
+      if (statsStore) statsStore.onPlaybackState(msg.data);
       if (lastFmClient) lastFmClient.onPlaybackState(msg.data).catch(() => {});
       if (listenBrainzClient) listenBrainzClient.onPlaybackState(msg.data).catch(() => {});
       if (companionApi) companionApi.updateState(msg.data);
@@ -1062,6 +1097,7 @@ function registerIpcHandlers(ytmSession) {
       osIntegration.updatePlaybackState(null);
       windowManager.setWindowTitle(formatWindowTitle(null));
       if (lastFmClient) lastFmClient.reset();
+      if (statsStore) statsStore.onPlaybackState(null);
       if (listenBrainzClient) listenBrainzClient.reset();
       if (companionApi) companionApi.updateState(null);
       const win = windowManager.getMainWindow();
@@ -1116,6 +1152,7 @@ app.whenReady().then(async () => {
 
   const userData = app.getPath("userData");
   settingsStore = createSettingsStore(path.join(userData, "settings.json"));
+  statsStore = createStatsStore(path.join(userData, "stats.json"));
   const initialSettings = settingsStore.get();
 
   sponsorBlock = createSponsorBlockClient();
@@ -1402,6 +1439,7 @@ app.on("before-quit", (ev) => {
   ev.preventDefault();
   quitHandled = true;
   if (windowManager) windowManager.flushBounds();
+  if (statsStore) statsStore.flush();
   if (updateChecker) updateChecker.stop();
   if (sleepTimer) sleepTimer.destroy();
   if (networkRecovery) networkRecovery.stop();

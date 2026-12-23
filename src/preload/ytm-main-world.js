@@ -545,9 +545,14 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .title," +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .left-items{" +
           "opacity:1 !important;pointer-events:auto !important;cursor:pointer;}" +
-          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer," +
-          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] yt-img-shadow{" +
-          "opacity:1 !important;filter:none !important;position:relative;overflow:hidden;border-radius:4px;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .left-items yt-icon.error," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] yt-icon.error{" +
+          "display:none !important;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer{" +
+          "display:block !important;width:32px !important;height:32px !important;min-width:32px !important;min-height:32px !important;" +
+          "opacity:1 !important;filter:none !important;position:relative !important;overflow:hidden !important;border-radius:2px !important;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer yt-img-shadow{" +
+          "display:block !important;width:100% !important;height:100% !important;opacity:1 !important;filter:none !important;}" +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] yt-img-shadow img," +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer img{" +
           "opacity:1 !important;filter:none !important;visibility:visible !important;display:block !important;object-fit:cover !important;width:100% !important;height:100% !important;}" +
@@ -557,7 +562,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           "opacity:0 !important;}" +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer::after{" +
           "content:'\\25B6';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;" +
-          "background:rgba(0,0,0,0.48);color:#fff;font-size:14px;opacity:0;transition:opacity 0.14s ease;pointer-events:none;}" +
+          "background:rgba(0,0,0,0.48);color:#fff;font-size:13px;opacity:0;transition:opacity 0.14s ease;pointer-events:none;}" +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable]:hover ytmusic-thumbnail-renderer::after{" +
           "opacity:1;}";
         document.head.appendChild(st);
@@ -566,6 +571,17 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       function repairRowThumbnail(row, vid) {
         try {
           var expected = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
+          var errIcons = row.querySelectorAll(".left-items yt-icon.error, yt-icon.error");
+          for (var e = 0; e < errIcons.length; e++) {
+            errIcons[e].style.display = "none";
+          }
+          var thumb = row.querySelector("ytmusic-thumbnail-renderer");
+          if (thumb) {
+            thumb.removeAttribute("hidden");
+            thumb.style.display = "block";
+            thumb.style.width = "32px";
+            thumb.style.height = "32px";
+          }
           var imgs = row.querySelectorAll("ytmusic-thumbnail-renderer img, yt-img-shadow img, img#img");
           for (var i = 0; i < imgs.length; i++) {
             var img = imgs[i];
@@ -583,20 +599,13 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
               img.parentElement.removeAttribute("empty");
             }
           }
-          var overlays = row.querySelectorAll("ytmusic-item-thumbnail-overlay-renderer, yt-icon");
-          for (var j = 0; j < overlays.length; j++) {
-            var ov = overlays[j];
-            if (ov.tagName === "YT-ICON" && ov.closest && ov.closest("ytmusic-item-thumbnail-overlay-renderer")) {
-              ov.style.display = "none";
-            }
-          }
         } catch (_) {}
       }
 
       function stampRows() {
-        if (!isPlaylistPath()) return;
-        ensureCss();
         var rows = document.querySelectorAll("ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer");
+        if (rows.length === 0 && !isPlaylistPath()) return;
+        ensureCss();
         for (var i = 0; i < rows.length; i++) {
           var row = rows[i];
           var vid = null;

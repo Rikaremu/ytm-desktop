@@ -26,7 +26,7 @@ function extractRowVideoId(row) {
   return "";
 }
 
-function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
+function createPlaylistTools({ onTrueShuffle, onRecommend, getPlayMap } = {}) {
   let host = null;
   let shadow = null;
   let filterInput = null;
@@ -44,6 +44,23 @@ function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
   let onlyDupes = false;
   let likingAll = false;
   let flexApplied = null; // #contents element we switched to a flex column for CSS-order sorting
+  let playMap = { byVideoId: {}, byTitleArtist: {} };
+  let playMapFetchedAt = 0;
+
+  async function refreshPlayMap(force = false) {
+    if (typeof getPlayMap !== "function") return;
+    if (!force && Date.now() - playMapFetchedAt < 10_000) return;
+    playMapFetchedAt = Date.now();
+    try {
+      const next = await getPlayMap();
+      if (next && typeof next === "object") {
+        playMap = {
+          byVideoId: next.byVideoId || {},
+          byTitleArtist: next.byTitleArtist || {},
+        };
+      }
+    } catch (_) {}
+  }
 
   function clearSortLayout() {
     if (flexApplied && flexApplied.isConnected) {
@@ -126,14 +143,22 @@ function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
     const album = flexCols[1] ? (flexCols[1].textContent || "").trim() : "";
     const durEl = row.querySelector(".fixed-columns yt-formatted-string");
     const durText = durEl ? (durEl.textContent || "").trim() : "";
+    const videoId = extractRowVideoId(row);
+    const title = titleEl ? (titleEl.textContent || "").trim() : "";
+    const statRec =
+      (videoId && playMap.byVideoId[videoId]) ||
+      (title && playMap.byTitleArtist[`${title.toLowerCase()}::${artist.toLowerCase()}`]) ||
+      null;
     return {
       el: row,
       origIndex: domIndex,
-      videoId: extractRowVideoId(row),
-      title: titleEl ? (titleEl.textContent || "").trim() : "",
+      videoId,
+      title,
       artist,
       album,
       durationSec: parseDurationText(durText),
+      playCount: statRec ? statRec.playCount || 0 : 0,
+      lastPlayedAt: statRec ? statRec.lastPlayedAt || 0 : 0,
     };
   }
 
@@ -346,9 +371,14 @@ function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
     sortSelect.setAttribute("aria-label", "Sort playlist tracks");
     const opts = [
       ["original", "Original order"],
+      ["reverse", "Reverse order (Latest / Oldest)"],
+      ["most_played", "Most Played (Your Stats)"],
+      ["least_played", "Least Played / Unplayed"],
+      ["recently_played", "Recently Played"],
       ["title_asc", "Title A–Z"],
       ["title_desc", "Title Z–A"],
       ["artist_asc", "Artist A–Z"],
+      ["artist_desc", "Artist Z–A"],
       ["dur_asc", "Duration: Shortest"],
       ["dur_desc", "Duration: Longest"],
     ];
@@ -358,8 +388,11 @@ function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
       opt.textContent = label;
       sortSelect.appendChild(opt);
     }
-    sortSelect.addEventListener("change", () => {
+    sortSelect.addEventListener("change", async () => {
       sortMode = sortSelect.value;
+      if (sortMode === "most_played" || sortMode === "least_played" || sortMode === "recently_played") {
+        await refreshPlayMap(true);
+      }
       applyFilterAndSort();
     });
 
@@ -447,6 +480,7 @@ function createPlaylistTools({ onTrueShuffle, onRecommend } = {}) {
     bar.append(filterInput, sortSelect, shuffleBtn, discoverBtn, dupesBtn, likeAllBtn, resetBtn, countEl);
     shadow.append(style, bar);
     found.contents.parentElement.insertBefore(host, found.contents);
+    refreshPlayMap(false).then(() => applyFilterAndSort());
     applyFilterAndSort();
   }
 

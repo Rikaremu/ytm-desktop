@@ -82,6 +82,10 @@ const IPC = Object.freeze({
   HOT_CUES_CLEAR: "ytm:hot-cues-clear",
   PLAYLIST_TRUE_SHUFFLE: "ytm:playlist-true-shuffle",
   PLAYLIST_RECOMMEND: "ytm:playlist-recommend",
+  STATS_GET: "ytm:stats-get",
+  STATS_PLAY_MAP_GET: "ytm:stats-play-map-get",
+  STATS_RESET: "ytm:stats-reset",
+  STATS_EXPORT: "ytm:stats-export",
   TOGGLE_FULLSCREEN: "ytm:toggle-fullscreen",
 });
 

@@ -26,6 +26,33 @@ function sortPlaylistEntries(items, mode) {
     String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
 
   switch (mode) {
+    case "reverse":
+      copy.sort((a, b) => (b.origIndex || 0) - (a.origIndex || 0));
+      break;
+    case "most_played":
+      copy.sort(
+        (a, b) =>
+          (b.playCount || 0) - (a.playCount || 0) ||
+          (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0) ||
+          (a.origIndex || 0) - (b.origIndex || 0)
+      );
+      break;
+    case "least_played":
+      copy.sort(
+        (a, b) =>
+          (a.playCount || 0) - (b.playCount || 0) ||
+          (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0) ||
+          (a.origIndex || 0) - (b.origIndex || 0)
+      );
+      break;
+    case "recently_played":
+      copy.sort(
+        (a, b) =>
+          (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0) ||
+          (b.playCount || 0) - (a.playCount || 0) ||
+          (a.origIndex || 0) - (b.origIndex || 0)
+      );
+      break;
     case "title_asc":
       copy.sort((a, b) => cmpStr(a.title, b.title) || a.origIndex - b.origIndex);
       break;
@@ -34,6 +61,9 @@ function sortPlaylistEntries(items, mode) {
       break;
     case "artist_asc":
       copy.sort((a, b) => cmpStr(a.artist, b.artist) || cmpStr(a.title, b.title) || a.origIndex - b.origIndex);
+      break;
+    case "artist_desc":
+      copy.sort((a, b) => cmpStr(b.artist, a.artist) || cmpStr(a.title, b.title) || a.origIndex - b.origIndex);
       break;
     case "dur_asc":
       copy.sort((a, b) => (a.durationSec || 0) - (b.durationSec || 0) || a.origIndex - b.origIndex);

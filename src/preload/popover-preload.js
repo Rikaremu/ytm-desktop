@@ -12,6 +12,7 @@ const { DEFAULT_HOTKEYS, OPTIONAL_HOTKEY_FIELDS } = require("../shared/hotkeys-c
 const { getBuiltInCssTemplates } = require("../shared/css-templates-core");
 const { AUDIO_FX_PRESETS, DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
 const { parseTimestampInput, formatTimestampMs } = require("../shared/ab-loop-core");
+const { formatListenDuration } = require("../shared/stats-core");
 const pkg = require("../../package.json");
 
 contextBridge.exposeInMainWorld("popoverApi", {
@@ -34,6 +35,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
   },
   parseTimestampInput,
   formatTimestampMs,
+  formatListenDuration,
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.SETTINGS_UPDATE, patch),
   getBridgeStatus: () => ipcRenderer.invoke(IPC.BRIDGE_STATUS_GET),
@@ -75,6 +77,9 @@ contextBridge.exposeInMainWorld("popoverApi", {
   getStreamInfo: () => ipcRenderer.invoke(IPC.STREAM_INFO_GET),
   setHotCue: (payload) => ipcRenderer.invoke(IPC.HOT_CUES_SET, payload),
   clearHotCues: (videoId) => ipcRenderer.invoke(IPC.HOT_CUES_CLEAR, videoId),
+  getStats: () => ipcRenderer.invoke(IPC.STATS_GET),
+  resetStats: () => ipcRenderer.invoke(IPC.STATS_RESET),
+  exportStats: () => ipcRenderer.invoke(IPC.STATS_EXPORT),
   sendPlayerCommand: (cmd) => ipcRenderer.send(IPC.PLAYER_COMMAND, cmd),
   toggleFullscreen: () => ipcRenderer.send(IPC.TOGGLE_FULLSCREEN),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
