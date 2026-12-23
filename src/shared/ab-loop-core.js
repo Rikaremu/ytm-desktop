@@ -4,12 +4,79 @@ function round3(n) {
   return Math.round(n * 1000) / 1000;
 }
 
+const SHIFTED_DIGIT_MAP = {
+  "!": "1",
+  "@": "2",
+  "#": "3",
+  "$": "4",
+  "%": "5",
+  "^": "6",
+  "&": "7",
+  "*": "8",
+  "(": "9",
+  ")": "0",
+};
+
+function normalizeDigitTypos(str) {
+  return String(str || "")
+    // Full-width digits and punctuation (JP/KR IME)
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\uFF1A/g, ":")
+    .replace(/\uFF1B/g, ";")
+    .replace(/[\uFF0E\uFF0C]/g, ".")
+    // Shifted top-row digit typos (! -> 1, @ -> 2, ..., ) -> 0)
+    .replace(/[!@#$%^&*()]/g, (ch) => SHIFTED_DIGIT_MAP[ch] || ch);
+}
+
+function sanitizeTimestampText(raw) {
+  if (typeof raw !== "string") return "";
+  let s = normalizeDigitTypos(raw)
+    .trim()
+    .replace(/;/g, ":")
+    .replace(/,/g, ".")
+    .replace(/\s*([:.])\s*/g, "$1");
+
+  // "1.12.450" -> "1:12.450" (user typed "." instead of ":" between min & sec)
+  if (!s.includes(":")) {
+    const dotParts = s.split(".");
+    if (dotParts.length === 3 && /^\d{1,4}$/.test(dotParts[0]) && /^\d{1,2}$/.test(dotParts[1]) && /^\d{1,3}$/.test(dotParts[2])) {
+      s = `${dotParts[0]}:${dotParts[1]}.${dotParts[2]}`;
+    } else if (dotParts.length === 4 && /^\d{1,2}$/.test(dotParts[0]) && /^\d{1,2}$/.test(dotParts[1]) && /^\d{1,2}$/.test(dotParts[2]) && /^\d{1,3}$/.test(dotParts[3])) {
+      s = `${dotParts[0]}:${dotParts[1]}:${dotParts[2]}.${dotParts[3]}`;
+    }
+  }
+
+  // "1:12:450" -> "1:12.450" or "1:02:05:250" -> "1:02:05.250" (typed ":" instead of "." before ms)
+  if (!s.includes(".")) {
+    const colParts = s.split(":");
+    const last = colParts[colParts.length - 1];
+    if ((colParts.length === 3 || colParts.length === 4) && /^\d{3}$/.test(last)) {
+      s = `${colParts.slice(0, -1).join(":")}.${last}`;
+    }
+  }
+
+  return s;
+}
+
+function parseSmartNumber(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+  const cleaned = normalizeDigitTypos(raw)
+    .trim()
+    .replace(/[,;:]/g, ".")
+    .replace(/[×x%m]+$/i, "")
+    .trim();
+  if (!cleaned || !/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
 function parseTimestampInput(raw) {
   if (typeof raw === "number") {
     return Number.isFinite(raw) && raw >= 0 && raw <= 86400 ? round3(raw) : null;
   }
   if (typeof raw !== "string") return null;
-  const s = raw.trim();
+  const s = sanitizeTimestampText(raw);
   if (!s) return null;
 
   // Plain seconds with optional decimals: "12", "12.345", "12.5s"
@@ -96,6 +163,8 @@ function shouldLoopBack(loop, currentTime, paused = false) {
 }
 
 module.exports = {
+  sanitizeTimestampText,
+  parseSmartNumber,
   parseTimestampInput,
   formatTimestampMs,
   normalizeAbLoop,

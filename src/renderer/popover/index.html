@@ -670,11 +670,11 @@
           </div>
           <div class="two-col">
             <div class="tunnel-row">
-              <input id="inp-sleep-mins" class="text-input num-sm" type="number" min="1" max="480" placeholder="Min">
+              <input id="inp-sleep-mins" class="text-input num-sm" type="text" inputmode="numeric" maxlength="5" placeholder="Min">
               <button id="btn-sleep-mins" type="button" class="sleep-btn">Set</button>
             </div>
             <div class="tunnel-row">
-              <input id="inp-sleep-tracks" class="text-input num-sm" type="number" min="1" max="20" placeholder="Tracks">
+              <input id="inp-sleep-tracks" class="text-input num-sm" type="text" inputmode="numeric" maxlength="4" placeholder="Tracks">
               <button id="btn-sleep-tracks" type="button" class="sleep-btn">Tracks</button>
             </div>
           </div>
@@ -821,7 +821,7 @@
           <div class="status-line">
             <span class="row-title">Playback Speed &amp; Pitch</span>
             <div class="inline-num-wrap">
-              <input id="inp-speed" class="text-input num-sm" type="number" min="0.0625" max="16" step="0.05" value="1" title="Custom speed (0.0625× to 16×)">
+              <input id="inp-speed" class="text-input num-sm" type="text" inputmode="decimal" maxlength="8" value="1" title="Custom speed (0.0625× to 16×)">
               <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
             </div>
           </div>
@@ -891,7 +891,7 @@
         <div class="sleep-box">
           <div class="status-line">
             <span class="row-title">Volume Booster (100%–1000%)</span>
-            <input id="inp-fx-boost" class="text-input num-sm" type="number" min="100" max="1000" step="10" value="100" aria-label="Volume boost percent">
+            <input id="inp-fx-boost" class="text-input num-sm" type="text" inputmode="numeric" maxlength="5" value="100" aria-label="Volume boost percent">
           </div>
           <div class="preamp-row">
             <span class="small-label">Boost</span>

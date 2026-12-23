@@ -985,11 +985,22 @@ rngSpeed.addEventListener("input", () => {
   inpSpeed.value = String(v);
 });
 rngSpeed.addEventListener("change", () => savePatch({ playbackRate: Number(rngSpeed.value) }));
-inpSpeed.addEventListener("change", () => {
-  const v = Number(inpSpeed.value);
-  if (!Number.isFinite(v)) return;
-  const clamped = Math.max(0.0625, Math.min(16, v));
+function applyCustomSpeedInput() {
+  const v = window.popoverApi.parseSmartNumber(inpSpeed.value);
+  if (v === null) {
+    if (settings) inpSpeed.value = String(Number(settings.playbackRate) || 1);
+    return;
+  }
+  const clamped = Math.max(0.0625, Math.min(16, Math.round(v * 10000) / 10000));
+  inpSpeed.value = String(clamped);
   savePatch({ playbackRate: clamped });
+}
+inpSpeed.addEventListener("change", applyCustomSpeedInput);
+inpSpeed.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    applyCustomSpeedInput();
+  }
 });
 btnSpeedReset.addEventListener("click", () => savePatch({ playbackRate: 1 }));
 chkPitch.addEventListener("change", () => savePatch({ preservesPitch: chkPitch.checked }));
@@ -1222,11 +1233,19 @@ rngFxBoost.addEventListener("input", () => {
   updateAudioFxField({ boostPercent: v }, false);
 });
 rngFxBoost.addEventListener("change", () => updateAudioFxField({ boostPercent: Number(rngFxBoost.value) }, true));
-inpFxBoost.addEventListener("change", () => {
-  const v = Math.max(100, Math.min(1000, Math.round(Number(inpFxBoost.value) || 100)));
+function applyBoostInput() {
+  const parsed = window.popoverApi.parseSmartNumber(inpFxBoost.value);
+  const v = Math.max(100, Math.min(1000, Math.round(parsed !== null ? parsed : 100)));
   rngFxBoost.value = String(v);
   inpFxBoost.value = String(v);
   updateAudioFxField({ boostPercent: v }, true);
+}
+inpFxBoost.addEventListener("change", applyBoostInput);
+inpFxBoost.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    applyBoostInput();
+  }
 });
 chkFxLimiter.addEventListener("change", () => updateAudioFxField({ limiter: chkFxLimiter.checked }, true));
 chkFxReverb.addEventListener("change", () => updateAudioFxField({ reverb: chkFxReverb.checked }, true));
@@ -1640,17 +1659,30 @@ sleepPresetBtns.forEach((btn) => {
     renderSleepTimer(st);
   });
 });
-btnSleepMins.addEventListener("click", async () => {
-  const mins = Number(inpSleepMins.value);
-  if (!Number.isFinite(mins) || mins <= 0) return;
-  const st = await window.popoverApi.setSleepTimer({ mode: "countdown", minutes: mins, ...sleepTimerOpts() });
+async function applySleepMinsInput() {
+  const mins = window.popoverApi.parseSmartNumber(inpSleepMins.value);
+  if (mins === null || mins <= 0) return;
+  const clamped = Math.max(1, Math.min(480, Math.round(mins)));
+  inpSleepMins.value = String(clamped);
+  const st = await window.popoverApi.setSleepTimer({ mode: "countdown", minutes: clamped, ...sleepTimerOpts() });
   renderSleepTimer(st);
-});
-btnSleepTracks.addEventListener("click", async () => {
-  const n = Math.floor(Number(inpSleepTracks.value));
+}
+async function applySleepTracksInput() {
+  const raw = window.popoverApi.parseSmartNumber(inpSleepTracks.value);
+  const n = raw !== null ? Math.floor(raw) : 0;
   if (!Number.isFinite(n) || n <= 0) return;
-  const st = await window.popoverApi.setSleepTimer({ mode: "tracks", trackCount: n, ...sleepTimerOpts() });
+  const clamped = Math.max(1, Math.min(20, n));
+  inpSleepTracks.value = String(clamped);
+  const st = await window.popoverApi.setSleepTimer({ mode: "tracks", trackCount: clamped, ...sleepTimerOpts() });
   renderSleepTimer(st);
+}
+btnSleepMins.addEventListener("click", applySleepMinsInput);
+inpSleepMins.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); applySleepMinsInput(); }
+});
+btnSleepTracks.addEventListener("click", applySleepTracksInput);
+inpSleepTracks.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); applySleepTracksInput(); }
 });
 btnSleepCancel.addEventListener("click", async () => {
   const st = await window.popoverApi.setSleepTimer({ mode: "off" });
@@ -1681,11 +1713,20 @@ function renderAbLoop(st) {
 btnAbA.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setA" }));
 btnAbB.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setB" }));
 btnAbClear.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "clear" }));
-btnAbApply.addEventListener("click", () => {
+function applyCustomAbInputs() {
   const a = window.popoverApi.parseTimestampInput(inpAbA.value);
   const b = window.popoverApi.parseTimestampInput(inpAbB.value);
   if (a === null && b === null) return;
+  if (a !== null) inpAbA.value = window.popoverApi.formatTimestampMs(a);
+  if (b !== null) inpAbB.value = window.popoverApi.formatTimestampMs(b);
   window.popoverApi.sendAbLoopCmd({ action: "setCustom", a, b });
+}
+btnAbApply.addEventListener("click", applyCustomAbInputs);
+inpAbA.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); applyCustomAbInputs(); }
+});
+inpAbB.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); applyCustomAbInputs(); }
 });
 
 async function submitYtQuery() {

@@ -11,7 +11,7 @@ const {
 const { DEFAULT_HOTKEYS, OPTIONAL_HOTKEY_FIELDS } = require("../shared/hotkeys-core");
 const { getBuiltInCssTemplates } = require("../shared/css-templates-core");
 const { AUDIO_FX_PRESETS, DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
-const { parseTimestampInput, formatTimestampMs } = require("../shared/ab-loop-core");
+const { parseTimestampInput, parseSmartNumber, formatTimestampMs } = require("../shared/ab-loop-core");
 const { formatListenDuration } = require("../shared/stats-core");
 const pkg = require("../../package.json");
 
@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
     OPTIONAL_HOTKEY_FIELDS,
   },
   parseTimestampInput,
+  parseSmartNumber,
   formatTimestampMs,
   formatListenDuration,
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),

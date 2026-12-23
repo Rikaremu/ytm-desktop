@@ -196,10 +196,20 @@ test("v1.3.2 migration-core strips secrets on backup export and safely imports P
   assert.equal(pear.patch.audioFx.skipSilence, true);
 });
 
-test("v1.3.2 precision A-B loop parses/formats milliseconds and triggers tightly", () => {
+test("v1.3.2 precision A-B loop parses/formats milliseconds, auto-fixes keyboard typos, and triggers tightly", () => {
+  const { parseSmartNumber } = require("../src/shared/ab-loop-core");
   assert.equal(parseTimestampInput("1:12.450"), 72.45);
   assert.equal(parseTimestampInput("45.25"), 45.25);
   assert.equal(parseTimestampInput("0:05"), 5);
+  // Keyboard typos: shifted digits, ";" instead of ":", ":" instead of ".", "," decimal, "." instead of ":", full-width IME
+  assert.equal(parseTimestampInput("!;!@:450"), 72.45);
+  assert.equal(parseTimestampInput("1;12,450"), 72.45);
+  assert.equal(parseTimestampInput("1.12.450"), 72.45);
+  assert.equal(parseTimestampInput("1:12:450"), 72.45);
+  assert.equal(parseTimestampInput("1:02:05"), 3725);
+  assert.equal(parseTimestampInput("１：１２．４５０"), 72.45);
+  assert.equal(parseSmartNumber("!,@%"), 1.25);
+  assert.equal(parseSmartNumber("@))"), 200);
   assert.equal(parseTimestampInput("invalid"), null);
   assert.equal(formatTimestampMs(72.45), "1:12.450");
 
