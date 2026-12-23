@@ -404,8 +404,10 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.COPY_TEXT, (ev, text) => {
-    if (!isTrustedUiSender(ev)) return false;
-    if (typeof text === "string" && text.length > 0 && text.length <= 2048) {
+    const isLyrics = isLyricsSender(ev);
+    if (!isTrustedUiSender(ev) && !isLyrics) return false;
+    const maxLen = isLyrics ? 32768 : 2048;
+    if (typeof text === "string" && text.length > 0 && text.length <= maxLen) {
       clipboard.writeText(text);
       return true;
     }

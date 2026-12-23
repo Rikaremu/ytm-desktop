@@ -285,3 +285,35 @@ test("scrollable YouTube search supports up to 20 results, clean shelf copy, OBS
   assert.equal(shouldSendStateUpdate(base, { ...base, repeatMode: "ONE" }, 1500), true);
   assert.equal(shouldSendStateUpdate(base, { ...base, currentTime: 20.5 }, 1500), false);
 });
+
+test("v1.3.1 polish: HTTP/2 tunnel env, Esc close, settings search, lyrics copy/idle-pause, and drag-scrub", () => {
+  const bridgeSrc = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/main/bridge-manager.js"),
+    "utf8"
+  );
+  assert.match(bridgeSrc, /TUNNEL_TRANSPORT_PROTOCOL/);
+  assert.match(bridgeSrc, /status\.tunnelStatus === "error"/);
+
+  const popJs = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/renderer/popover/popover.js"),
+    "utf8"
+  );
+  assert.match(popJs, /ev\.key !== "Escape"/);
+  assert.match(popJs, /applySettingsFilter/);
+
+  const lyricsJs = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/renderer/lyrics/lyrics.js"),
+    "utf8"
+  );
+  assert.match(lyricsJs, /syncTickLifecycle/);
+  assert.match(lyricsJs, /btnCopyLyrics/);
+  assert.match(lyricsJs, /ev\.key === "Escape"/);
+
+  const shellJs = fs.readFileSync(
+    path.resolve(__dirname, "..", "src/renderer/shell/shell.js"),
+    "utf8"
+  );
+  assert.match(shellJs, /pointerdown/);
+  assert.match(shellJs, /pointermove/);
+  assert.match(shellJs, /setPointerCapture/);
+});

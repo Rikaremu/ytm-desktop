@@ -1167,9 +1167,17 @@ function startObservers() {
     sendUpdate(false);
   }, 1500);
   fadeInterval = setInterval(() => {
-    checkDisableAutoplayOnLaunch();
-    tickSmoothFade();
-    tickAbLoop();
+    const needAutoplayCheck =
+      Boolean(currentSettings.disableAutoplayOnLaunch) && !userInteractedSinceLoad && !launchAutoplayHandled;
+    const needFadeOrVol =
+      Boolean(currentSettings.fadeTransitions) ||
+      Boolean(currentSettings.exponentialVolume) ||
+      lastAppliedFadeVol !== null;
+    const needAb = Boolean(abLoop.active || abLoop.a !== null);
+    if (!needAutoplayCheck && !needFadeOrVol && !needAb) return;
+    if (needAutoplayCheck) checkDisableAutoplayOnLaunch();
+    if (needFadeOrVol) tickSmoothFade();
+    if (needAb) tickAbLoop();
   }, 100);
   setTimeout(() => sendUpdate(true), 2000);
 }

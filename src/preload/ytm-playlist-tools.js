@@ -11,6 +11,7 @@ function createPlaylistTools() {
   let shadow = null;
   let filterInput = null;
   let sortSelect = null;
+  let resetBtn = null;
   let countEl = null;
   let activeShelf = null;
   let activeUrl = "";
@@ -137,6 +138,10 @@ function createPlaylistTools() {
         ? `${visible} / ${ordered.length}`
         : `${ordered.length} loaded`;
     }
+    if (resetBtn) {
+      const dirty = Boolean(filterText.trim() || sortMode !== "original");
+      resetBtn.style.display = dirty ? "inline-flex" : "none";
+    }
   }
 
   function ensureMounted() {
@@ -196,6 +201,13 @@ function createPlaylistTools() {
         font-size: 11.5px; color: #9c9c9c; font-variant-numeric: tabular-nums;
         white-space: nowrap; min-width: 56px; text-align: right;
       }
+      .rst {
+        display: none; align-items: center; height: 28px; padding: 0 9px;
+        border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.08); color: #ddd;
+        font-size: 11.5px; font-weight: 600; cursor: pointer;
+      }
+      .rst:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
     `;
 
     const bar = document.createElement("div");
@@ -244,7 +256,19 @@ function createPlaylistTools() {
     countEl = document.createElement("span");
     countEl.className = "cnt";
 
-    bar.append(filterInput, sortSelect, countEl);
+    resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "rst";
+    resetBtn.textContent = "Reset";
+    resetBtn.addEventListener("click", () => {
+      filterText = "";
+      sortMode = "original";
+      if (filterInput) filterInput.value = "";
+      if (sortSelect) sortSelect.value = "original";
+      applyFilterAndSort();
+    });
+
+    bar.append(filterInput, sortSelect, resetBtn, countEl);
     shadow.append(style, bar);
     found.contents.parentElement.insertBefore(host, found.contents);
     applyFilterAndSort();

@@ -53,19 +53,65 @@ const panels = {
   eq: document.getElementById("tab-eq"),
   appearance: document.getElementById("tab-appearance"),
 };
+const inpSettingsFilter = document.getElementById("inp-settings-filter");
+let activeTabKey = "rpc";
+
+function applySettingsFilter() {
+  const q = inpSettingsFilter ? inpSettingsFilter.value.trim().toLowerCase() : "";
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+  for (const [key, panel] of Object.entries(panels)) {
+    const children = Array.from(panel.children);
+    if (terms.length === 0) {
+      panel.classList.toggle("hidden", key !== activeTabKey);
+      for (const child of children) child.classList.remove("filter-hidden");
+      continue;
+    }
+    let anyMatch = false;
+    for (const child of children) {
+      if (child.classList.contains("divider") || child.classList.contains("sec-title")) {
+        child.classList.add("filter-hidden");
+        continue;
+      }
+      const txt = (child.textContent || "").toLowerCase();
+      const matched = terms.every((t) => txt.includes(t));
+      child.classList.toggle("filter-hidden", !matched);
+      if (matched) anyMatch = true;
+    }
+    panel.classList.toggle("hidden", !anyMatch);
+  }
+}
 
 tabBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     tabBtns.forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    const target = btn.dataset.tab;
-    for (const [k, el] of Object.entries(panels)) {
-      el.classList.toggle("hidden", k !== target);
+    activeTabKey = btn.dataset.tab;
+    if (inpSettingsFilter && inpSettingsFilter.value) {
+      inpSettingsFilter.value = "";
     }
+    applySettingsFilter();
   });
 });
 
+if (inpSettingsFilter) {
+  inpSettingsFilter.addEventListener("input", applySettingsFilter);
+}
+
 document.getElementById("btn-close-pop").addEventListener("click", () => {
+  window.popoverApi.closePopover();
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  const active = document.activeElement;
+  if (active && active.classList && active.classList.contains("recording")) return;
+  if (inpSettingsFilter && active === inpSettingsFilter && inpSettingsFilter.value) {
+    ev.preventDefault();
+    inpSettingsFilter.value = "";
+    applySettingsFilter();
+    return;
+  }
+  ev.preventDefault();
   window.popoverApi.closePopover();
 });
 

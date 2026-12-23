@@ -12,9 +12,17 @@ const offsetControls = document.getElementById("offset-controls");
 const btnOffsetMinus = document.getElementById("btn-offset-minus");
 const btnOffsetReset = document.getElementById("btn-offset-reset");
 const btnOffsetPlus = document.getElementById("btn-offset-plus");
+const btnCopyLyrics = document.getElementById("btn-copy-lyrics");
 
 document.getElementById("btn-close-lyrics").addEventListener("click", () => {
   window.lyricsApi.close();
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    window.lyricsApi.close();
+  }
 });
 
 const MAX_OFFSET_SEC = 15;
@@ -26,9 +34,42 @@ let loadedBaseKey = "";
 let loadedSynced = false;
 let lyricOffsetSec = 0;
 let syncedLines = [];
+let plainLyricsText = "";
 let lineButtons = [];
 let activeIdx = -1;
 let userScrolledUntil = 0;
+let drawerVisible = false;
+let tickTimer = null;
+
+function stopTick() {
+  if (tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
+
+function syncTickLifecycle() {
+  const shouldRun = Boolean(drawerVisible && !document.hidden && syncedLines.length > 0 && latestState && !latestState.paused);
+  if (shouldRun && !tickTimer) {
+    tickTimer = setInterval(() => tickHighlight(false), 150);
+  } else if (!shouldRun && tickTimer) {
+    stopTick();
+  }
+}
+
+document.addEventListener("visibilitychange", syncTickLifecycle);
+
+btnCopyLyrics.addEventListener("click", async () => {
+  const text =
+    syncedLines.length > 0
+      ? syncedLines.map((l) => l.text).join("\n")
+      : plainLyricsText;
+  if (!text) return;
+  const ok = await window.lyricsApi.copyText(text).catch(() => false);
+  if (!ok) return;
+  btnCopyLyrics.textContent = "Copied!";
+  setTimeout(() => { btnCopyLyrics.textContent = "Copy"; }, 1300);
+});
 
 function renderOffsetBadge() {
   const sign = lyricOffsetSec > 0 ? "+" : "";
@@ -58,19 +99,23 @@ function liveCurrentTime() {
 
 function showMessage(msg) {
   syncedLines = [];
+  plainLyricsText = "";
   lineButtons = [];
   activeIdx = -1;
   lyricsBadge.classList.add("hidden");
+  btnCopyLyrics.classList.add("hidden");
   lyricsLinesEl.classList.add("hidden");
   lyricsPlainEl.classList.add("hidden");
   offsetControls.classList.add("hidden");
   lyricsEmpty.textContent = msg;
   lyricsEmpty.classList.remove("hidden");
   ftrHint.textContent = "";
+  syncTickLifecycle();
 }
 
 function renderSyncedLines(lines) {
   syncedLines = lines;
+  plainLyricsText = "";
   lineButtons = [];
   activeIdx = -1;
   lyricsLinesEl.textContent = "";
@@ -89,6 +134,7 @@ function renderSyncedLines(lines) {
 
   lyricsBadge.textContent = "Synced";
   lyricsBadge.className = "badge";
+  btnCopyLyrics.classList.remove("hidden");
   lyricsEmpty.classList.add("hidden");
   lyricsPlainEl.classList.add("hidden");
   lyricsLinesEl.classList.remove("hidden");
@@ -97,21 +143,25 @@ function renderSyncedLines(lines) {
   ftrHint.textContent = "Click line to seek";
   lyricsBody.scrollTop = 0;
   tickHighlight(true);
+  syncTickLifecycle();
 }
 
 function renderPlainLyrics(text) {
   syncedLines = [];
+  plainLyricsText = text;
   lineButtons = [];
   activeIdx = -1;
   lyricsPlainEl.textContent = text;
   lyricsBadge.textContent = "Plain";
   lyricsBadge.className = "badge plain-badge";
+  btnCopyLyrics.classList.remove("hidden");
   lyricsEmpty.classList.add("hidden");
   lyricsLinesEl.classList.add("hidden");
   offsetControls.classList.add("hidden");
   lyricsPlainEl.classList.remove("hidden");
   ftrHint.textContent = "Unsynced lyrics";
   lyricsBody.scrollTop = 0;
+  syncTickLifecycle();
 }
 
 function tickHighlight(forceScroll = false) {
@@ -199,7 +249,17 @@ window.lyricsApi.onState((state) => {
   }
   window.lyricsApi.syncProgress(state, performance.now(), Date.now());
   loadLyricsForTrack(state);
-  tickHighlight(false);
+  if (drawerVisible) tickHighlight(false);
+  syncTickLifecycle();
 });
 
-setInterval(() => tickHighlight(false), 150);
+window.lyricsApi.onModeChange(({ lyricsOpen }) => {
+  drawerVisible = Boolean(lyricsOpen);
+  if (drawerVisible) tickHighlight(true);
+  syncTickLifecycle();
+});
+
+window.lyricsApi.onThemeAccentChanged((pal) => {
+  const accent = pal && pal.accent ? pal.accent : "";
+  document.documentElement.style.setProperty("--lyrics-accent", accent || "#ff3333");
+});

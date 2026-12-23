@@ -329,6 +329,14 @@ html, body {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+.mini-lyric.clickable {
+  cursor: pointer;
+}
+
+.mini-lyric.clickable:hover {
+  color: #fff;
+}
+
 .mini-vol-toast {
   position: absolute;
   top: 8px;
@@ -507,6 +515,13 @@ html, body {
   background: #252525;
   overflow: hidden;
   cursor: pointer;
+  touch-action: none;
+  transition: height 0.1s;
+}
+
+.mini-prog:hover,
+.mini-prog.scrubbing {
+  height: 8px;
 }
 
 .mini-prog-fill {

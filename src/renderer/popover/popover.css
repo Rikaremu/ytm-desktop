@@ -137,6 +137,47 @@ html, body {
   color: #ff5555;
 }
 
+.search-bar {
+  padding: 6px 10px 8px;
+  background: #0f0f0f;
+  border-bottom: 1px solid #1e1e1e;
+}
+
+.search-input {
+  width: 100%;
+  height: 28px;
+  background: #161618;
+  border: 1px solid #28282c;
+  border-radius: 7px;
+  color: #ececec;
+  font-size: 11.5px;
+  padding: 0 9px;
+  outline: none;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.search-input:focus {
+  border-color: #ff3a3a;
+  background: #121214;
+}
+
+.search-input::placeholder {
+  color: #707078;
+}
+
+.sec-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #787882;
+  margin-top: 2px;
+}
+
+.filter-hidden {
+  display: none !important;
+}
+
 .content {
   flex: 1;
   overflow-y: auto;

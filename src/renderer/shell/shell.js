@@ -63,6 +63,8 @@ const PATH_REPEAT_ONE =
 let latestState = null;
 let miniRafId = 0;
 let lastRenderedSec = -1;
+let isScrubbing = false;
+let scrubRatio = 0;
 let copiedTrackTimer = null;
 let bridgeStatus = {
   connected: false,
@@ -203,9 +205,11 @@ function renderMiniLyricLine() {
     return;
   }
   if (miniLyricsState === "plain") {
-    miniLyric.textContent = "♪ Unsynced lyrics (open Lyrics drawer)";
+    miniLyric.textContent = "♪ Unsynced lyrics — click to open drawer";
+    miniLyric.classList.add("clickable");
     return;
   }
+  miniLyric.classList.remove("clickable");
   if (!miniSyncedLines || miniSyncedLines.length === 0) {
     miniLyric.textContent = "♪ No synced lyrics for this track";
     return;
@@ -274,6 +278,7 @@ async function maybeFetchMiniLyrics() {
 }
 
 function updateProgressBar(nowMono = performance.now()) {
+  if (isScrubbing) return;
   if (!latestState) {
     miniProgFill.style.transform = "scaleX(0)";
     renderMiniLyricLine();
@@ -360,11 +365,69 @@ document.getElementById("mini-play").addEventListener("click", () => window.shel
 document.getElementById("mini-next").addEventListener("click", () => window.shellApi.playerCommand({ type: "NEXT" }));
 miniRepeatBtn.addEventListener("click", () => window.shellApi.playerCommand({ type: "REPEAT" }));
 
-miniProg.addEventListener("click", (ev) => {
-  if (!latestState || latestState.isLive || !latestState.duration) return;
+function ratioFromPointer(ev) {
   const rect = miniProg.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-  window.shellApi.playerCommand({ type: "SEEK", time: ratio * latestState.duration });
+  if (!rect || rect.width <= 0) return 0;
+  return Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+}
+
+function previewScrub(ratio) {
+  scrubRatio = ratio;
+  miniProgFill.style.transform = `scaleX(${ratio.toFixed(5)})`;
+  if (latestState && latestState.duration > 0) {
+    miniCur.textContent = fmtTime(ratio * latestState.duration);
+  }
+}
+
+miniProg.addEventListener("pointerdown", (ev) => {
+  if (!latestState || latestState.isLive || !latestState.duration) return;
+  isScrubbing = true;
+  miniProg.classList.add("scrubbing");
+  try { miniProg.setPointerCapture(ev.pointerId); } catch (_) {}
+  previewScrub(ratioFromPointer(ev));
+});
+
+miniProg.addEventListener("pointermove", (ev) => {
+  if (!isScrubbing) return;
+  previewScrub(ratioFromPointer(ev));
+});
+
+function commitScrub(ev) {
+  if (!isScrubbing) return;
+  isScrubbing = false;
+  miniProg.classList.remove("scrubbing");
+  try { miniProg.releasePointerCapture(ev.pointerId); } catch (_) {}
+  const ratio = ratioFromPointer(ev);
+  if (latestState && !latestState.isLive && latestState.duration > 0) {
+    const targetSec = ratio * latestState.duration;
+    window.shellApi.playerCommand({ type: "SEEK", time: targetSec });
+    window.shellApi.syncProgress(
+      { ...latestState, currentTime: targetSec, timestamp: Date.now() },
+      performance.now(),
+      Date.now()
+    );
+    lastRenderedSec = -1;
+    updateProgressBar(performance.now());
+  }
+}
+
+miniProg.addEventListener("pointerup", commitScrub);
+miniProg.addEventListener("pointercancel", () => {
+  isScrubbing = false;
+  miniProg.classList.remove("scrubbing");
+  lastRenderedSec = -1;
+  updateProgressBar(performance.now());
+});
+
+const miniArtWrap = document.querySelector(".mini-art-wrap");
+if (miniArtWrap) {
+  miniArtWrap.addEventListener("dblclick", () => window.shellApi.toggleMini());
+}
+
+miniLyric.addEventListener("click", () => {
+  if (miniLyricsState !== "plain") return;
+  window.shellApi.toggleMini();
+  setTimeout(() => window.shellApi.toggleLyrics(), 120);
 });
 
 miniPlayer.addEventListener("wheel", (ev) => {
@@ -514,5 +577,5 @@ Promise.all([
   .catch(() => {});
 
 setInterval(() => {
-  if (miniModeActive) updateProgressBar(performance.now());
+  if (miniModeActive && !miniRafId) updateProgressBar(performance.now());
 }, 250);

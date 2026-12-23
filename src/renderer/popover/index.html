@@ -28,6 +28,10 @@
       <button class="tab" data-tab="appearance">Themes</button>
     </nav>
 
+    <div class="search-bar">
+      <input id="inp-settings-filter" class="search-input" type="search" placeholder="Search settings…" aria-label="Search settings">
+    </div>
+
     <main class="content">
       <!-- RPC & Listen Along -->
       <section id="tab-rpc" class="panel">
@@ -39,8 +43,10 @@
               <span class="status-badge" id="bridge-badge">Starting…</span>
             </div>
           </div>
-          <div class="status-sub" id="bridge-sub">ytm_bridge.exe runs isolated in userData</div>
+          <div class="status-sub" id="bridge-sub">Local Discord RPC bridge</div>
         </div>
+
+        <div class="sec-title">Discord</div>
 
         <div class="row">
           <div class="row-text">
@@ -87,6 +93,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="sec-title">Listen Along</div>
 
         <div class="row">
           <div class="row-text">
@@ -154,6 +161,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="sec-title">Scrobbling</div>
 
         <div class="row">
           <div class="row-text">
@@ -216,6 +224,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="sec-title">OBS &amp; Local API</div>
 
         <div class="row">
           <div class="row-text">
@@ -244,6 +253,7 @@
 
       <!-- Playback, Adblock, SponsorBlock & System -->
       <section id="tab-playback" class="panel hidden">
+        <div class="sec-title">Adblock &amp; Enhancements</div>
         <div class="row">
           <div class="row-text">
             <div class="row-title">Adblocker</div>
@@ -289,6 +299,9 @@
             <span class="slider"></span>
           </label>
         </div>
+
+        <div class="divider"></div>
+        <div class="sec-title">Audio &amp; Playback</div>
 
         <div class="row">
           <div class="row-text">
@@ -392,6 +405,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="sec-title">Tools &amp; Playlists</div>
 
         <div class="sleep-box">
           <div class="status-line">
@@ -443,6 +457,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="sec-title">Window &amp; System</div>
 
         <div class="row">
           <div class="row-text">

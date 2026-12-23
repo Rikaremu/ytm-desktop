@@ -1,5 +1,18 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-23 (v1.3.1 — HTTP/2 Tunnel Transport for Strict ISPs/CGNAT, Settings Search & Grouped Layout, Mini-Player Drag-Scrub & Idle CPU Optimizations)
+
+### Fixed
+- **Cloudflare Quick Tunnel Reliability Behind Strict ISPs / CGNAT (HTTP/2 Transport):** Passed `TUNNEL_TRANSPORT_PROTOCOL=http2` to the bundled bridge environment so `cloudflared.exe` connects over standard outbound TCP 443 (HTTPS) instead of UDP 7844 (QUIC), which is frequently dropped by CGNAT / residential ISPs.
+- **Settings `Esc` Shortcut Actually Works:** Bound `Escape` to close the Settings popover (and Lyrics drawer), matching the existing `(Esc)` tooltip.
+- **Idle CPU Optimizations:** Paused the Lyrics drawer highlight timer completely when the drawer is closed or hidden, added a fast early-return guard to the 100ms fade/A–B loop timer in `ytm-preload.js` when those features are off, and skipped the Mini-Player fallback interval while `requestAnimationFrame` is running.
+
+### Improved
+- **Cleaner Settings Organization & Quick Search:** Grouped Settings into clear section headers (`Discord`, `Listen Along`, `Scrobbling`, `OBS & Local API`, `Adblock & Enhancements`, `Audio & Playback`, `Tools & Playlists`, `Window & System`) and added a compact **Search settings…** bar at the top that filters across all tabs instantly.
+- **Mini-Player Tactile Controls:** Added smooth **pointer drag-to-scrub** on the Mini-Player progress bar, **double-click album art** to expand back to the full window, and **click unsynced lyrics notice** to jump straight into the Lyrics drawer.
+- **Lyrics Drawer Polish:** Matched active synced lyric highlight to your active Dynamic Album accent color and added a 1-click **Copy** button in the Lyrics header.
+- **Playlist Filter Bar Reset Button:** Added a compact **Reset** button that appears whenever a playlist filter or non-original sort is active.
+
 ## Date: 2026-12-23 (v1.3.0 — Smooth Real-Time Progress Bars, Custom CSS Templates, Add to Top of Playlist, Scrollable YouTube Search & Mini-Player Shuffle/Loop)
 
 ### Fixed

@@ -140,12 +140,16 @@ function createWindowManager({
 
   function emitModeChanged() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send(IPC.MODE_CHANGED, {
+    const payload = {
       miniMode,
       popoverOpen,
       lyricsOpen,
       maximized: mainWindow.isMaximized(),
-    });
+    };
+    mainWindow.webContents.send(IPC.MODE_CHANGED, payload);
+    if (lyricsView && !lyricsView.webContents.isDestroyed()) {
+      lyricsView.webContents.send(IPC.MODE_CHANGED, payload);
+    }
   }
 
   const lastViewBounds = new WeakMap();
@@ -282,6 +286,9 @@ function createWindowManager({
         : { accent: null, bg: null };
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
+    }
+    if (lyricsView && !lyricsView.webContents.isDestroyed()) {
+      lyricsView.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
     }
 
     if (!ytmView || ytmView.webContents.isDestroyed()) return;

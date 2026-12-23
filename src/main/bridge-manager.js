@@ -526,6 +526,11 @@ function createBridgeManager({
       cwd: stageDir,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        // Use HTTP/2 over TCP 443 so cloudflared works reliably behind CGNAT / strict ISPs that drop UDP 7844 (QUIC)
+        TUNNEL_TRANSPORT_PROTOCOL: process.env.TUNNEL_TRANSPORT_PROTOCOL || "http2",
+      },
     });
     child = proc;
 
