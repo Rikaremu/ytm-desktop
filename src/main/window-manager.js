@@ -25,6 +25,92 @@ const MINI_WIDTH = 360;
 const MINI_HEIGHT = 116;
 const MINI_HEIGHT_LYRICS = 142;
 
+function buildUiTweaksCss(uiTweaks, dynamicPalette = null) {
+  if (!uiTweaks || typeof uiTweaks !== "object") return "";
+  const chunks = [];
+  if (uiTweaks.hideVideo) {
+    chunks.push(
+      `ytmusic-player[player-ui-state="PLAYER_PAGE_OPEN"] #song-video,
+       ytmusic-player #song-video .html5-video-container,
+       ytmusic-player[is-mweb-player-bar-modernization-enabled] #song-video {
+         opacity: 0 !important;
+         pointer-events: none !important;
+       }
+       ytmusic-player #song-image {
+         display: block !important;
+         opacity: 1 !important;
+         visibility: visible !important;
+       }`
+    );
+  }
+  if (uiTweaks.ambientMode) {
+    const glow = (dynamicPalette && dynamicPalette.accent) || "#ff4458";
+    chunks.push(
+      `ytmusic-player-page {
+         background: radial-gradient(circle at 30% 25%, ${glow}33 0%, transparent 58%), #030303 !important;
+       }
+       ytmusic-player #song-image img,
+       ytmusic-player #song-video {
+         box-shadow: 0 24px 90px ${glow}44 !important;
+       }`
+    );
+  }
+  if (uiTweaks.blurNavBar) {
+    chunks.push(
+      `ytmusic-nav-bar, #nav-bar-background.ytmusic-app-layout {
+         background: rgba(10, 10, 14, 0.72) !important;
+         backdrop-filter: blur(18px) saturate(145%) !important;
+       }`
+    );
+  }
+  if (uiTweaks.compactSidebar) {
+    chunks.push(
+      `ytmusic-app-layout {
+         --ytmusic-guide-width: 72px !important;
+       }
+       ytmusic-guide-renderer #sections ytmusic-guide-section-renderer #items ytmusic-guide-entry-renderer .title {
+         display: none !important;
+       }
+       ytmusic-guide-renderer #divider,
+       ytmusic-guide-renderer ytmusic-guide-section-renderer:nth-of-type(n+2) {
+         display: none !important;
+       }`
+    );
+  }
+  if (uiTweaks.hidePodcasts) {
+    chunks.push(
+      `ytmusic-chip-cloud-chip-renderer:has(a[href*="podcast"]),
+       ytmusic-carousel-shelf-renderer:has(a[href*="podcast"]),
+       ytmusic-shelf-renderer:has(a[href*="podcast"]) {
+         display: none !important;
+       }`
+    );
+  }
+  if (uiTweaks.performanceMode) {
+    chunks.push(
+      `*, *::before, *::after {
+         animation-duration: 0.001ms !important;
+         animation-iteration-count: 1 !important;
+         transition-duration: 0.001ms !important;
+         backdrop-filter: none !important;
+       }`
+    );
+  }
+  if (uiTweaks.unobtrusivePlayer) {
+    chunks.push(
+      `ytmusic-player-bar {
+         opacity: 0.34 !important;
+         transition: opacity 0.2s ease !important;
+       }
+       ytmusic-player-bar:hover,
+       ytmusic-player-bar:focus-within {
+         opacity: 1 !important;
+       }`
+    );
+  }
+  return chunks.join("\n");
+}
+
 function createWindowManager({
   appIconPath,
   getSettings,
@@ -51,6 +137,7 @@ function createWindowManager({
   let themeCssKey = null;
   let customCssKey = null;
   let adCssKey = null;
+  let uiTweaksCssKey = null;
   let latestDynamicPalette = null;
 
   function captureNormalBounds() {
@@ -99,8 +186,23 @@ function createWindowManager({
     return clamped;
   }
 
-  function handleZoomShortcut(ev, input) {
-    if (!input || input.type !== "keyDown" || input.alt) return;
+  function toggleFullscreen() {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (miniMode) toggleMiniMode();
+    const next = !mainWindow.isFullScreen();
+    mainWindow.setFullScreen(next);
+    layoutViews();
+    return next;
+  }
+
+  function handleWindowShortcuts(ev, input) {
+    if (!input || input.type !== "keyDown") return;
+    if (input.key === "F11" && !input.control && !input.meta && !input.alt && !input.shift) {
+      ev.preventDefault();
+      toggleFullscreen();
+      return;
+    }
+    if (input.alt) return;
     if (!input.control && !input.meta) return;
     if (input.key === "=" || input.key === "+") {
       ev.preventDefault();
@@ -326,6 +428,15 @@ function createWindowManager({
       if (settings.adblock) {
         adCssKey = await wc.insertCSS(AD_COSMETIC_CSS);
       }
+
+      if (uiTweaksCssKey) {
+        await wc.removeInsertedCSS(uiTweaksCssKey).catch(() => {});
+        uiTweaksCssKey = null;
+      }
+      const tweaksCss = buildUiTweaksCss(settings.uiTweaks, latestDynamicPalette);
+      if (tweaksCss) {
+        uiTweaksCssKey = await wc.insertCSS(tweaksCss);
+      }
     } catch (_) {}
   }
 
@@ -488,8 +599,8 @@ function createWindowManager({
       }
     });
 
-    mainWindow.webContents.on("before-input-event", handleZoomShortcut);
-    ytmView.webContents.on("before-input-event", handleZoomShortcut);
+    mainWindow.webContents.on("before-input-event", handleWindowShortcuts);
+    ytmView.webContents.on("before-input-event", handleWindowShortcuts);
     // YouTube Music attaches a beforeunload prompt while audio is playing, which silently aborts
     // programmatic navigation (Home button, URL open, Playlist Importer, reload, deep links, quit).
     ytmView.webContents.on("will-prevent-unload", (ev) => {
@@ -581,6 +692,7 @@ function createWindowManager({
     reloadYtm,
     showAndFocus,
     toggleMiniMode,
+    toggleFullscreen,
     syncMiniSize,
     togglePopover,
     toggleLyrics,
@@ -607,4 +719,4 @@ function createWindowManager({
   };
 }
 
-module.exports = { createWindowManager };
+module.exports = { createWindowManager, buildUiTweaksCss };

@@ -5,6 +5,10 @@ const {
   parseExplicitYoutubeUrl,
   extractYoutubeVideoId,
 } = require("../shared/youtube-url-core");
+const {
+  parseExternalMusicUrl,
+  extractOgMetadataFromHtml,
+} = require("../shared/external-link-core");
 
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 const SAFE_THUMB_HOSTS = ["ytimg.com", "googleusercontent.com", "ggpht.com"];
@@ -292,6 +296,101 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
     };
   }
 
+  async function fetchExternalMetadata(parsed) {
+    if (!parsed || typeof fetchFn !== "function") return null;
+    // Try public oEmbed first for Spotify & SoundCloud (fast, reliable JSON)
+    if (parsed.provider === "spotify" || parsed.provider === "soundcloud") {
+      const oembedUrl =
+        parsed.provider === "spotify"
+          ? `https://open.spotify.com/oembed?url=${encodeURIComponent(parsed.url)}`
+          : `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(parsed.url)}`;
+      try {
+        const res = await fetchFn(oembedUrl, { signal: AbortSignal.timeout(4500) });
+        if (res && res.ok) {
+          const json = await res.json();
+          if (json && typeof json.title === "string" && json.title.trim()) {
+            return {
+              title: json.title.trim(),
+              artist: typeof json.author_name === "string" ? json.author_name.trim() : "",
+              thumbnailUrl: typeof json.thumbnail_url === "string" ? json.thumbnail_url.trim() : "",
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Fallback (and primary for Apple Music / Bandcamp): fetch public page HTML Open Graph tags
+    try {
+      const res = await fetchFn(parsed.url, {
+        headers: { Accept: "text/html,application/xhtml+xml" },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res && res.ok) {
+        const html = (await res.text()).slice(0, 65_536);
+        const og = extractOgMetadataFromHtml(html);
+        if (og && og.title) {
+          return {
+            title: og.title,
+            artist: og.artist || "",
+            thumbnailUrl: og.image || "",
+          };
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  async function resolveExternalMusicLink(rawInput) {
+    const parsed = parseExternalMusicUrl(rawInput);
+    if (!parsed) return null;
+    const meta = await fetchExternalMetadata(parsed);
+    let sourceTitle = (meta && meta.title) || "";
+    let sourceArtist = (meta && meta.artist) || "";
+
+    // Strip common provider suffixes from OG titles (e.g. "Song - song and lyrics by Artist | Spotify")
+    sourceTitle = sourceTitle
+      .replace(/\s*\|\s*Spotify$/i, "")
+      .replace(/\s*on\s+Apple\s+Music$/i, "")
+      .replace(/\s*by\s+([^|]+)$/i, (m, who) => {
+        if (!sourceArtist && who) sourceArtist = who.trim();
+        return "";
+      })
+      .replace(/\s*-\s*song\s+(?:and\s+lyrics\s+)?by\s+.+$/i, "")
+      .trim();
+
+    if (!sourceTitle && parsed.slugHint) {
+      sourceTitle = parsed.slugHint;
+    }
+
+    const searchQuery = [sourceTitle, sourceArtist].filter(Boolean).join(" ").trim().slice(0, 140);
+    const matches = searchQuery.length >= 2 ? await searchVideos(searchQuery, 5) : [];
+    const top = matches[0] || null;
+    return {
+      kind: "external_match",
+      provider: parsed.provider,
+      providerLabel: parsed.providerLabel,
+      sourceUrl: parsed.url,
+      sourceTitle,
+      sourceArtist,
+      searchQuery,
+      matches,
+      found: Boolean(top),
+      availableOnYtm: Boolean(top),
+      canPlayInYtm: Boolean(top),
+      playableViaWebFallback: false,
+      videoId: top ? top.videoId : null,
+      title: (top && top.title) || sourceTitle || parsed.providerLabel,
+      author: (top && top.author) || sourceArtist || "",
+      thumbnailUrl: (top && top.thumbnailUrl) || (meta && meta.thumbnailUrl) || "",
+      ytmUrl: top ? top.ytmUrl : "",
+      youtubeUrl: top ? buildExternalYoutubeWatchUrl(top.videoId, null) : parsed.url,
+      reason: top
+        ? `Matched from ${parsed.providerLabel}`
+        : `No YouTube match found for ${parsed.providerLabel} link`,
+    };
+  }
+
   async function resolveInput(rawInput, { allowBareId = false } = {}) {
     if (typeof rawInput !== "string" || !rawInput.trim()) return null;
     const explicit = parseExplicitYoutubeUrl(rawInput);
@@ -316,6 +415,8 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
         return resolveVideo(explicit.videoId, explicit.startSec || null);
       }
     }
+    const external = await resolveExternalMusicLink(rawInput);
+    if (external) return external;
     if (allowBareId) {
       const bareId = extractYoutubeVideoId(rawInput);
       if (bareId) {
@@ -380,10 +481,61 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
     }
   }
 
+  async function recommendFromSeeds(seeds, excludeIds = [], limit = 16) {
+    if (!Array.isArray(seeds) || seeds.length === 0) return [];
+    const cap = Math.max(1, Math.min(30, Math.floor(Number(limit) || 16)));
+    const excluded = new Set(
+      (Array.isArray(excludeIds) ? excludeIds : []).filter((id) => typeof id === "string" && VIDEO_ID_RE.test(id))
+    );
+
+    // Shuffle a copy of the seed list so repeated Discover clicks yield fresh suggestions
+    const pool = seeds
+      .filter((s) => s && (s.artist || s.title))
+      .map((s) => ({
+        title: String(s.title || "").trim().slice(0, 80),
+        artist: String(s.artist || "").trim().slice(0, 60),
+      }));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+
+    const queries = [];
+    const seenArtists = new Set();
+    for (const item of pool) {
+      if (queries.length >= 4) break;
+      const artistKey = item.artist.toLowerCase();
+      if (item.artist && !seenArtists.has(artistKey)) {
+        seenArtists.add(artistKey);
+        queries.push(`${item.artist} songs`);
+      } else if (item.title) {
+        queries.push(`${item.title} ${item.artist}`.trim());
+      }
+    }
+
+    const results = [];
+    const picked = new Set(excluded);
+    for (const q of queries) {
+      if (results.length >= cap) break;
+      const found = await searchVideos(q, 8);
+      for (const v of found) {
+        if (results.length >= cap) break;
+        if (!v || !v.videoId || picked.has(v.videoId)) continue;
+        picked.add(v.videoId);
+        results.push(v);
+      }
+    }
+    return results;
+  }
+
   return {
     resolveVideo,
     resolveInput,
+    resolveExternalMusicLink,
     searchVideos,
+    recommendFromSeeds,
     markUnavailable,
   };
 }

@@ -67,6 +67,41 @@ function createAdblocker({
     return initPromise;
   }
 
+  function wrapBlockerHooks(instance) {
+    // Never interfere with Google Sign-In / BotGuard requests or inject cosmetic filters on auth pages
+    const origBeforeRequest = instance.onBeforeRequest.bind(instance);
+    instance.onBeforeRequest = (details, callback) => {
+      if (
+        isGoogleAuthUrl(details.url) ||
+        isGoogleAuthUrl(details.referrer) ||
+        (details.webContents && isGoogleAuthUrl(details.webContents.getURL()))
+      ) {
+        callback({});
+        return;
+      }
+      origBeforeRequest(details, callback);
+    };
+
+    const origHeadersReceived = instance.onHeadersReceived.bind(instance);
+    instance.onHeadersReceived = (details, callback) => {
+      if (isGoogleAuthUrl(details.url) || isGoogleAuthUrl(details.referrer)) {
+        callback({});
+        return;
+      }
+      origHeadersReceived(details, callback);
+    };
+
+    const origCosmetics = instance.onInjectCosmeticFilters.bind(instance);
+    instance.onInjectCosmeticFilters = async (event, url, msg) => {
+      if (isGoogleAuthUrl(url)) return;
+      try {
+        return await origCosmetics(event, url, msg);
+      } catch (_) {
+        // YouTube enforces Trusted Types CSP which rejects inline cosmetic script injections
+      }
+    };
+  }
+
   async function doInit(ytmSession, initialEnabled) {
     activeSession = ytmSession;
     enabled = Boolean(initialEnabled);
@@ -74,39 +109,7 @@ function createAdblocker({
       const ElectronBlocker =
         blockerClass || require("@ghostery/adblocker-electron").ElectronBlocker;
       blocker = await loadOrRefreshBlocker(ElectronBlocker);
-
-      // Never interfere with Google Sign-In / BotGuard requests or inject cosmetic filters on auth pages
-      const origBeforeRequest = blocker.onBeforeRequest.bind(blocker);
-      blocker.onBeforeRequest = (details, callback) => {
-        if (
-          isGoogleAuthUrl(details.url) ||
-          isGoogleAuthUrl(details.referrer) ||
-          (details.webContents && isGoogleAuthUrl(details.webContents.getURL()))
-        ) {
-          callback({});
-          return;
-        }
-        origBeforeRequest(details, callback);
-      };
-
-      const origHeadersReceived = blocker.onHeadersReceived.bind(blocker);
-      blocker.onHeadersReceived = (details, callback) => {
-        if (isGoogleAuthUrl(details.url) || isGoogleAuthUrl(details.referrer)) {
-          callback({});
-          return;
-        }
-        origHeadersReceived(details, callback);
-      };
-
-      const origCosmetics = blocker.onInjectCosmeticFilters.bind(blocker);
-      blocker.onInjectCosmeticFilters = async (event, url, msg) => {
-        if (isGoogleAuthUrl(url)) return;
-        try {
-          return await origCosmetics(event, url, msg);
-        } catch (_) {
-          // YouTube enforces Trusted Types CSP which rejects inline cosmetic script injections
-        }
-      };
+      wrapBlockerHooks(blocker);
 
       if (enabled && activeSession) {
         blocker.enableBlockingInSession(activeSession);
@@ -116,6 +119,64 @@ function createAdblocker({
       console.warn("[adblocker] initialization skipped:", err && err.message ? err.message : err);
       blocker = null;
       return false;
+    }
+  }
+
+  function getStatus() {
+    let cacheExists = false;
+    let cacheUpdatedAt = null;
+    let cacheSizeBytes = 0;
+    try {
+      if (cachePath && fs.existsSync(cachePath)) {
+        const st = fs.statSync(cachePath);
+        cacheExists = true;
+        cacheUpdatedAt = Math.round(st.mtimeMs);
+        cacheSizeBytes = st.size;
+      }
+    } catch (_) {}
+    return {
+      ready: blocker !== null,
+      enabled,
+      cacheExists,
+      cacheUpdatedAt,
+      cacheSizeBytes,
+    };
+  }
+
+  async function refreshNow() {
+    if (!activeSession) {
+      return { ok: false, error: "Session not initialized", status: getStatus() };
+    }
+    const tmp = `${cachePath}.tmp`;
+    try {
+      const ElectronBlocker =
+        blockerClass || require("@ghostery/adblocker-electron").ElectronBlocker;
+      fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+      const fresh = await ElectronBlocker.fromPrebuiltAdsOnly(fetchWithTimeout);
+      const serialized = fresh.serialize();
+      await fs.promises.writeFile(tmp, serialized);
+      await fs.promises.rename(tmp, cachePath);
+
+      if (blocker && blocker.isBlockingEnabled(activeSession)) {
+        try {
+          blocker.disableBlockingInSession(activeSession);
+        } catch (_) {}
+      }
+      wrapBlockerHooks(fresh);
+      blocker = fresh;
+      if (enabled) {
+        blocker.enableBlockingInSession(activeSession);
+      }
+      return { ok: true, status: getStatus() };
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch (_) {}
+      return {
+        ok: false,
+        error: (err && err.message) || "Failed to refresh filter list",
+        status: getStatus(),
+      };
     }
   }
 
@@ -140,6 +201,8 @@ function createAdblocker({
   return {
     init,
     setEnabled,
+    getStatus,
+    refreshNow,
     isReady: () => blocker !== null,
     isEnabled: () => enabled,
   };

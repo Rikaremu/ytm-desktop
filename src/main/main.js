@@ -9,6 +9,14 @@ const electron = require("electron");
 const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shared/constants");
 const { pickYtmSettings, didBridgeSettingsChange } = require("../shared/settings-schema");
 const { buildRecoveryReloadUrl } = require("../shared/eq-core");
+const { DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
+const { setTrackHotCue, clearTrackHotCues } = require("../shared/hot-cues-core");
+const { fisherYatesShuffle } = require("../shared/playlist-tools-core");
+const {
+  serializeSettingsBackup,
+  parseSettingsBackup,
+  parsePearDesktopConfig,
+} = require("../shared/migration-core");
 const { createSettingsStore } = require("./settings-store");
 const { applySessionHardening } = require("./session-hardening");
 const { createBridgeManager } = require("./bridge-manager");
@@ -88,6 +96,9 @@ let updateChecker = null;
 let networkRecovery = null;
 let ytLinkResolver = null;
 let lastPlaybackState = null;
+let lastStreamInfo = null;
+let lastTrackPersistAt = 0;
+let lastTrackPersistedId = "";
 let audioOutputDevices = [];
 let emeState = { active: false };
 let abLoopState = { a: null, b: null, active: false };
@@ -217,6 +228,26 @@ app.on("widevine-error", (err) => {
   console.warn("[widevine] error:", err);
 });
 
+function persistLastTrackNow(force = false) {
+  if (!settingsStore || !lastPlaybackState || !lastPlaybackState.videoId) return;
+  const s = settingsStore.get();
+  if (!s || !s.resumeLastTrack) return;
+  const nowMs = Date.now();
+  const vid = lastPlaybackState.videoId;
+  if (!force && vid === lastTrackPersistedId && nowMs - lastTrackPersistAt < 15_000) return;
+  lastTrackPersistAt = nowMs;
+  lastTrackPersistedId = vid;
+  settingsStore.update({
+    lastTrack: {
+      videoId: vid,
+      timeSec: Math.max(0, Math.floor(Number(lastPlaybackState.currentTime) || 0)),
+      title: String(lastPlaybackState.title || "").slice(0, 140),
+      artist: String(lastPlaybackState.artist || "").slice(0, 120),
+      savedAt: nowMs,
+    },
+  });
+}
+
 async function handleSettingsUpdate(patch) {
   const prev = settingsStore.get();
   let nextPatch = { ...(patch && typeof patch === "object" ? patch : {}) };
@@ -280,7 +311,8 @@ async function handleSettingsUpdate(patch) {
   if (
     next.theme !== prev.theme ||
     next.customCss !== prev.customCss ||
-    next.adblock !== prev.adblock
+    next.adblock !== prev.adblock ||
+    JSON.stringify(next.uiTweaks) !== JSON.stringify(prev.uiTweaks)
   ) {
     let pal = undefined;
     if (next.theme === "dynamic" && dynamicTheme && lastPlaybackState && lastPlaybackState.artworkUrl) {
@@ -313,6 +345,7 @@ async function handleSettingsUpdate(patch) {
   }
   osIntegration.rebuildTrayMenu();
   windowManager.broadcastToUi(IPC.SETTINGS_CHANGED, next);
+  windowManager.sendToLyrics(IPC.SETTINGS_CHANGED, next);
   windowManager.sendToYtm(IPC.YTM_SETTINGS_CHANGED, pickYtmSettings(next));
   return next;
 }
@@ -341,7 +374,7 @@ function isYtmSender(ev) {
 
 function registerIpcHandlers(ytmSession) {
   ipcMain.handle(IPC.SETTINGS_GET, (ev) => {
-    if (!isTrustedUiSender(ev)) return null;
+    if (!isTrustedUiSender(ev) && !isLyricsSender(ev)) return null;
     return settingsStore.get();
   });
   ipcMain.handle(IPC.YTM_SETTINGS_GET, (ev) => {
@@ -349,6 +382,12 @@ function registerIpcHandlers(ytmSession) {
     return pickYtmSettings(settingsStore.get());
   });
   ipcMain.handle(IPC.SETTINGS_UPDATE, (ev, patch) => {
+    if (isLyricsSender(ev)) {
+      if (patch && typeof patch.lyricsRomanize === "boolean") {
+        return handleSettingsUpdate({ lyricsRomanize: patch.lyricsRomanize });
+      }
+      return settingsStore.get();
+    }
     if (!isTrustedUiSender(ev)) return settingsStore.get();
     return handleSettingsUpdate(patch);
   });
@@ -389,7 +428,10 @@ function registerIpcHandlers(ytmSession) {
     emeState = { active: false };
     windowManager.broadcastToUi(IPC.EQ_EME_STATE, emeState);
     const cur = settingsStore.get();
-    await handleSettingsUpdate({ eq: { ...cur.eq, enabled: false } });
+    await handleSettingsUpdate({
+      eq: { ...cur.eq, enabled: false },
+      audioFx: { ...DEFAULT_AUDIO_FX },
+    });
     const reloadUrl = buildRecoveryReloadUrl(
       lastPlaybackState && lastPlaybackState.videoId,
       lastPlaybackState && lastPlaybackState.currentTime
@@ -471,13 +513,20 @@ function registerIpcHandlers(ytmSession) {
       sleepTimer.cancel();
       return sleepTimer.getStatus();
     }
+    const opts = {
+      fadeOut: Boolean(req.fadeOut),
+      action: req.action === "quit" ? "quit" : "pause",
+    };
+    const curKey = lastPlaybackState
+      ? lastPlaybackState.videoId || `${lastPlaybackState.title || ""}::${lastPlaybackState.artist || ""}`
+      : null;
     if (req.mode === "track_end") {
-      const curKey = lastPlaybackState
-        ? lastPlaybackState.videoId || `${lastPlaybackState.title || ""}::${lastPlaybackState.artist || ""}`
-        : null;
-      return sleepTimer.setEndOfTrack(curKey);
+      return sleepTimer.setEndOfTrack(curKey, opts);
     }
-    return sleepTimer.setMinutes(req.minutes);
+    if (req.mode === "tracks") {
+      return sleepTimer.setTrackCount(req.trackCount, curKey, opts);
+    }
+    return sleepTimer.setMinutes(req.minutes, opts);
   });
 
   ipcMain.handle(IPC.LASTFM_AUTH_BEGIN, async (ev, creds) => {
@@ -692,7 +741,7 @@ function registerIpcHandlers(ytmSession) {
           imported += 1;
         }
       }
-      const next = applySettingsUpdate({ cssTemplates: list });
+      const next = await handleSettingsUpdate({ cssTemplates: list });
       return { ok: true, imported, selectedId: lastSaved ? lastSaved.id : "", settings: next };
     } catch (err) {
       return { ok: false, error: (err && err.message) || "Failed to read file" };
@@ -720,8 +769,152 @@ function registerIpcHandlers(ytmSession) {
     if (!saved) {
       return { ok: false, error: "Could not save captured template" };
     }
-    const next = applySettingsUpdate({ cssTemplates: list });
+    const next = await handleSettingsUpdate({ cssTemplates: list });
     return { ok: true, saved, settings: next };
+  });
+
+  ipcMain.handle(IPC.SETTINGS_EXPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const picked = await dialog.showSaveDialog(win || undefined, {
+      title: "Export YTM Desktop Settings",
+      defaultPath: "ytm-desktop-settings.json",
+      filters: [{ name: "JSON Backup", extensions: ["json"] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+    try {
+      fs.writeFileSync(picked.filePath, serializeSettingsBackup(settingsStore.get()), "utf8");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to write backup" };
+    }
+  });
+
+  ipcMain.handle(IPC.SETTINGS_IMPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const picked = await dialog.showOpenDialog(win || undefined, {
+      title: "Import YTM Desktop Settings",
+      properties: ["openFile"],
+      filters: [{ name: "JSON Backup", extensions: ["json"] }],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const stat = fs.statSync(picked.filePaths[0]);
+      if (stat.size > 1024 * 1024) return { ok: false, error: "File is larger than 1 MB" };
+      const raw = fs.readFileSync(picked.filePaths[0], "utf8");
+      const parsed = parseSettingsBackup(raw);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const next = await handleSettingsUpdate(parsed.patch);
+      return { ok: true, settings: next };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to import backup" };
+    }
+  });
+
+  ipcMain.handle(IPC.PEAR_IMPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const pearDefault = path.join(app.getPath("appData"), "YouTube Music", "config.json");
+    const picked = await dialog.showOpenDialog(win || undefined, {
+      title: "Import Pear Desktop (th-ch/youtube-music) config.json",
+      defaultPath: fs.existsSync(pearDefault) ? pearDefault : undefined,
+      properties: ["openFile"],
+      filters: [{ name: "Pear Desktop Config", extensions: ["json"] }],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const stat = fs.statSync(picked.filePaths[0]);
+      if (stat.size > 1024 * 1024) return { ok: false, error: "File is larger than 1 MB" };
+      const raw = fs.readFileSync(picked.filePaths[0], "utf8");
+      const parsed = parsePearDesktopConfig(raw);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const next = await handleSettingsUpdate(parsed.patch);
+      return { ok: true, importedKeys: parsed.importedKeys, settings: next };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to read Pear config" };
+    }
+  });
+
+  ipcMain.handle(IPC.ADBLOCK_STATUS_GET, (ev) => {
+    if (!isTrustedUiSender(ev) || !adblocker) return null;
+    return adblocker.getStatus();
+  });
+
+  ipcMain.handle(IPC.ADBLOCK_REFRESH, async (ev) => {
+    if (!isTrustedUiSender(ev) || !adblocker) return { ok: false, error: "Unavailable" };
+    return adblocker.refreshNow();
+  });
+
+  ipcMain.on(IPC.STREAM_INFO, (ev, info) => {
+    if (!isYtmSender(ev) || !info || typeof info !== "object") return;
+    lastStreamInfo = {
+      videoId: typeof info.videoId === "string" ? info.videoId : "",
+      itag: Number(info.itag) || 0,
+      codec: String(info.codec || "").slice(0, 48),
+      bitrateKbps: Math.max(0, Math.round(Number(info.bitrateKbps) || 0)),
+      sampleRate: Math.max(0, Math.round(Number(info.sampleRate) || 0)),
+      loudnessDb: Number.isFinite(Number(info.loudnessDb)) ? Number(info.loudnessDb) : null,
+    };
+    windowManager.broadcastToUi(IPC.STREAM_INFO, lastStreamInfo);
+  });
+
+  ipcMain.handle(IPC.STREAM_INFO_GET, (ev) => {
+    if (!isTrustedUiSender(ev)) return null;
+    return lastStreamInfo ? { ...lastStreamInfo } : null;
+  });
+
+  ipcMain.handle(IPC.HOT_CUES_SET, async (ev, payload) => {
+    if (!isTrustedUiSender(ev) && !isYtmSender(ev)) return null;
+    if (!payload || typeof payload !== "object") return null;
+    const cur = settingsStore.get();
+    const nextMap = setTrackHotCue(cur.hotCues, payload.videoId, payload.slot, payload.cue);
+    return handleSettingsUpdate({ hotCues: nextMap });
+  });
+
+  ipcMain.handle(IPC.HOT_CUES_CLEAR, async (ev, videoId) => {
+    if (!isTrustedUiSender(ev) && !isYtmSender(ev)) return null;
+    const cur = settingsStore.get();
+    const nextMap = clearTrackHotCues(cur.hotCues, videoId);
+    return handleSettingsUpdate({ hotCues: nextMap });
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_TRUE_SHUFFLE, async (ev, videoIds) => {
+    if (!isYtmSender(ev) || !Array.isArray(videoIds)) return { ok: false };
+    const clean = Array.from(
+      new Set(videoIds.filter((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{11}$/.test(id)))
+    );
+    if (clean.length === 0) return { ok: false, error: "No playable tracks found" };
+    const shuffled = fisherYatesShuffle(clean).slice(0, 50);
+    const queueUrl = `https://www.youtube.com/watch_videos?video_ids=${shuffled.join(",")}`;
+    const ytmUrl = await resolveWatchVideosToYtmUrl(queueUrl);
+    const target = ytmUrl || `${YTM_URL}/watch?v=${shuffled[0]}`;
+    windowManager.loadYtm(target);
+    return { ok: true, count: shuffled.length, url: target };
+  });
+
+  ipcMain.handle(IPC.PLAYLIST_RECOMMEND, async (ev, payload) => {
+    if (!isYtmSender(ev) || !ytLinkResolver || !payload || typeof payload !== "object") {
+      return { ok: false };
+    }
+    const recs = await ytLinkResolver.recommendFromSeeds(payload.tracks, payload.excludeIds, 18);
+    if (!recs || recs.length === 0) {
+      return { ok: false, error: "Could not find fresh recommendations" };
+    }
+    const ids = recs.map((r) => r.videoId).filter(Boolean).slice(0, 25);
+    const queueUrl = `https://www.youtube.com/watch_videos?video_ids=${ids.join(",")}`;
+    const ytmUrl = await resolveWatchVideosToYtmUrl(queueUrl);
+    const target = ytmUrl || `${YTM_URL}/watch?v=${ids[0]}`;
+    windowManager.loadYtm(target);
+    return { ok: true, count: ids.length, url: target };
+  });
+
+  ipcMain.on(IPC.TOGGLE_FULLSCREEN, (ev) => {
+    if (isTrustedUiSender(ev) && windowManager) windowManager.toggleFullscreen();
   });
 
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {
@@ -817,7 +1010,14 @@ function registerIpcHandlers(ytmSession) {
     if (!isYtmSender(ev) || !msg || typeof msg !== "object") return;
     if (msg.type === "UPDATE" && msg.data) {
       const prevArt = lastPlaybackState && lastPlaybackState.artworkUrl;
+      const prevVid = lastPlaybackState && lastPlaybackState.videoId;
+      const prevPaused = lastPlaybackState && lastPlaybackState.paused;
       lastPlaybackState = msg.data;
+      if (msg.data.videoId && (msg.data.videoId !== prevVid || (msg.data.paused && !prevPaused))) {
+        persistLastTrackNow(true);
+      } else {
+        persistLastTrackNow(false);
+      }
       bridgeManager.sendUpdate(msg.data);
       osIntegration.updatePlaybackState(msg.data);
       osIntegration.showTrackNotification(msg.data);
@@ -913,8 +1113,20 @@ app.whenReady().then(async () => {
   ytLinkResolver = createYtLinkResolver();
   lyricsClient = createLyricsClient({ appVersion: pkg.version || "1.1.0" });
   sleepTimer = createSleepTimer({
-    onExpire: () => {
-      if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "PAUSE" });
+    onExpire: (info) => {
+      const fade = Boolean(info && info.fadeOut);
+      const shouldQuit = Boolean(info && info.action === "quit");
+      if (windowManager) {
+        windowManager.sendToYtm(IPC.PLAYER_COMMAND, {
+          type: fade ? "FADE_OUT_PAUSE" : "PAUSE",
+        });
+      }
+      if (shouldQuit) {
+        setTimeout(() => {
+          isQuitting = true;
+          app.quit();
+        }, fade ? 3600 : 300);
+      }
     },
     onStatus: (status) => {
       if (windowManager) windowManager.broadcastToUi(IPC.SLEEP_TIMER_STATUS, status);
@@ -1068,6 +1280,15 @@ app.whenReady().then(async () => {
       else windowManager.showAndFocus();
     },
     onToggleMini: () => windowManager.toggleMiniMode(),
+    onToggleLyrics: () => {
+      const opened = windowManager.toggleLyrics();
+      if (opened && lastPlaybackState) {
+        windowManager.sendToLyrics(IPC.STATE_UPDATE, lastPlaybackState);
+      }
+    },
+    onAbLoopCmd: (cmd) => {
+      if (windowManager) windowManager.sendToYtm(IPC.AB_LOOP_CMD, cmd);
+    },
     onToggleRpc: () => {
       const cur = settingsStore.get();
       handleSettingsUpdate({ rpcEnabled: !cur.rpcEnabled });
@@ -1107,6 +1328,11 @@ app.whenReady().then(async () => {
     },
   });
 
+  powerMonitor.on("lock-screen", () => {
+    if (settingsStore && settingsStore.get().pauseOnLockScreen && windowManager) {
+      windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "PAUSE" });
+    }
+  });
   powerMonitor.on("resume", () => {
     if (bridgeManager) bridgeManager.onSystemResume();
   });
@@ -1136,12 +1362,26 @@ app.whenReady().then(async () => {
   ]);
   const deepTarget = initialDeepLinkUrl ? parseDeepLinkUrl(initialDeepLinkUrl) : null;
   initialDeepLinkUrl = null;
-  windowManager.loadYtm(deepTarget ? deepTarget.url : YTM_URL);
+  let bootUrl = YTM_URL;
+  if (deepTarget && deepTarget.url) {
+    bootUrl = deepTarget.url;
+  } else if (
+    initialSettings.resumeLastTrack &&
+    initialSettings.lastTrack &&
+    initialSettings.lastTrack.videoId
+  ) {
+    const t = Math.max(0, Math.floor(Number(initialSettings.lastTrack.timeSec) || 0));
+    bootUrl = t > 2
+      ? `${YTM_URL}/watch?v=${initialSettings.lastTrack.videoId}&t=${t}`
+      : `${YTM_URL}/watch?v=${initialSettings.lastTrack.videoId}`;
+  }
+  windowManager.loadYtm(bootUrl);
 });
 
 let quitHandled = false;
 app.on("before-quit", (ev) => {
   isQuitting = true;
+  persistLastTrackNow(true);
   if (quitHandled || !bridgeManager) return;
   ev.preventDefault();
   quitHandled = true;

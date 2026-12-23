@@ -13,6 +13,8 @@ function createOsIntegration({
   onPlayerCommand,
   onToggleShow,
   onToggleMini,
+  onToggleLyrics,
+  onAbLoopCmd,
   onToggleRpc,
   onCopySongLink,
   onResetRpc,
@@ -215,14 +217,27 @@ function createOsIntegration({
     if (!enabled) return;
     const keys = normalizeHotkeys(customKeys);
     const bindings = [
-      { accelerator: keys.playPause, cmd: { type: "PLAYPAUSE" } },
-      { accelerator: keys.next, cmd: { type: "NEXT" } },
-      { accelerator: keys.prev, cmd: { type: "PREV" } },
+      { accelerator: keys.playPause, fn: () => onPlayerCommand({ type: "PLAYPAUSE" }) },
+      { accelerator: keys.next, fn: () => onPlayerCommand({ type: "NEXT" }) },
+      { accelerator: keys.prev, fn: () => onPlayerCommand({ type: "PREV" }) },
+      { accelerator: keys.volUp, fn: () => onPlayerCommand({ type: "VOLUME_DELTA", delta: 1 }) },
+      { accelerator: keys.volDown, fn: () => onPlayerCommand({ type: "VOLUME_DELTA", delta: -1 }) },
+      { accelerator: keys.mute, fn: () => onPlayerCommand({ type: "MUTE_TOGGLE" }) },
+      { accelerator: keys.like, fn: () => onPlayerCommand({ type: "LIKE" }) },
+      { accelerator: keys.dislike, fn: () => onPlayerCommand({ type: "DISLIKE" }) },
+      { accelerator: keys.seekBack, fn: () => onPlayerCommand({ type: "SEEK_DELTA", delta: -10 }) },
+      { accelerator: keys.seekForward, fn: () => onPlayerCommand({ type: "SEEK_DELTA", delta: 10 }) },
+      { accelerator: keys.toggleMini, fn: () => onToggleMini && onToggleMini() },
+      { accelerator: keys.toggleLyrics, fn: () => onToggleLyrics && onToggleLyrics() },
+      { accelerator: keys.abSetA, fn: () => onAbLoopCmd && onAbLoopCmd({ action: "setA" }) },
+      { accelerator: keys.abSetB, fn: () => onAbLoopCmd && onAbLoopCmd({ action: "setB" }) },
     ];
-    for (const { accelerator, cmd } of bindings) {
-      if (!accelerator) continue;
+    const seen = new Set();
+    for (const { accelerator, fn } of bindings) {
+      if (!accelerator || seen.has(accelerator)) continue;
+      seen.add(accelerator);
       try {
-        if (globalShortcut.register(accelerator, () => onPlayerCommand(cmd))) {
+        if (globalShortcut.register(accelerator, fn)) {
           registeredHotkeys.push(accelerator);
         }
       } catch (_) {}

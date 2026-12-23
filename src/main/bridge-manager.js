@@ -9,6 +9,39 @@ const MAX_FRAME_BYTES = 1_048_576; // 1 MB native messaging frame cap
 const CUSTOM_HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
+function isQuickTunnelUrl(raw) {
+  if (typeof raw !== "string") return false;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === "https:" && u.hostname.toLowerCase().endsWith(".trycloudflare.com");
+  } catch (_) {
+    return false;
+  }
+}
+
+async function checkCloudflareDoh(host, fetchFn = globalThis.fetch) {
+  if (!host || typeof fetchFn !== "function") return true;
+  try {
+    const res = await fetchFn(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+      {
+        headers: { Accept: "application/dns-json" },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res || !res.ok) return false;
+    const json = await res.json();
+    return Boolean(
+      json &&
+        json.Status === 0 &&
+        Array.isArray(json.Answer) &&
+        json.Answer.length > 0
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 function isValidTunnelUrl(raw) {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -198,6 +231,9 @@ function createBridgeManager({
   stageDir,
   spawnFn = spawn,
   cleanupOrphansFn = null,
+  dnsCheckFn = null,
+  warmPollMs = 2000,
+  maxWarmAttempts = 12,
   onStatus,
   onRequestSync = null,
   now = Date.now,
@@ -215,6 +251,12 @@ function createBridgeManager({
       : spawnFn === spawn
         ? cleanupOrphanBridges
         : async () => ({ killed: [] });
+  const runDnsCheck =
+    typeof dnsCheckFn === "function"
+      ? dnsCheckFn
+      : spawnFn === spawn
+        ? checkCloudflareDoh
+        : null;
 
   let child = null;
   let starting = false;
@@ -222,6 +264,9 @@ function createBridgeManager({
   let stopping = false;
   let reconnectTimer = null;
   let tunnelPollTimer = null;
+  let warmTimer = null;
+  let warmGen = 0;
+  let pendingWarmUrl = null;
   let watchdogTimer = null;
   let resetSyncTimer = null;
   let reconnectDelayMs = 2000;
@@ -254,6 +299,77 @@ function createBridgeManager({
     status.listenerCount = 0;
   }
 
+  function stopTunnelWarm() {
+    warmGen += 1;
+    pendingWarmUrl = null;
+    if (warmTimer) {
+      clearTimeout(warmTimer);
+      warmTimer = null;
+    }
+  }
+
+  function revealTunnelUrl(cleanUrl) {
+    pendingWarmUrl = null;
+    status.tunnelUrl = cleanUrl;
+    status.tunnelStatus = "ready";
+    status.tunnelError = null;
+    status.error = null;
+    stopTunnelPoll();
+  }
+
+  function beginTunnelWarm(cleanUrl) {
+    if (status.tunnelUrl === cleanUrl && status.tunnelStatus === "ready") {
+      stopTunnelPoll();
+      return;
+    }
+    if (!runDnsCheck || !isQuickTunnelUrl(cleanUrl)) {
+      stopTunnelWarm();
+      revealTunnelUrl(cleanUrl);
+      return;
+    }
+    if (pendingWarmUrl === cleanUrl && status.tunnelStatus === "warming") {
+      return;
+    }
+    stopTunnelPoll();
+    stopTunnelWarm();
+    const myGen = warmGen;
+    pendingWarmUrl = cleanUrl;
+    status.tunnelUrl = null;
+    status.tunnelStatus = "warming";
+    status.tunnelError = null;
+    status.error = null;
+
+    let host = "";
+    try {
+      host = new URL(cleanUrl).hostname;
+    } catch (_) {}
+    if (!host) {
+      revealTunnelUrl(cleanUrl);
+      return;
+    }
+
+    let attempts = 0;
+    const probe = () => {
+      if (myGen !== warmGen || stopping || !lastSettings || !lastSettings.listenAlong) return;
+      attempts += 1;
+      Promise.resolve()
+        .then(() => runDnsCheck(host))
+        .catch(() => false)
+        .then((propagated) => {
+          if (myGen !== warmGen || stopping || !lastSettings || !lastSettings.listenAlong) return;
+          if (propagated || attempts >= maxWarmAttempts) {
+            revealTunnelUrl(cleanUrl);
+            emitStatus();
+          } else {
+            warmTimer = setTimeout(probe, warmPollMs);
+            if (typeof warmTimer.unref === "function") warmTimer.unref();
+          }
+        });
+    };
+    warmTimer = setTimeout(probe, Math.min(warmPollMs, 800));
+    if (typeof warmTimer.unref === "function") warmTimer.unref();
+  }
+
   function applyStatusFields(msg) {
     if (!msg || typeof msg !== "object") return;
     if ("discordConnected" in msg) {
@@ -261,7 +377,9 @@ function createBridgeManager({
         typeof msg.discordConnected === "boolean" ? msg.discordConnected : null;
     }
     if (typeof msg.tunnelStatus === "string") {
-      status.tunnelStatus = msg.tunnelStatus;
+      if (!(status.tunnelStatus === "warming" && pendingWarmUrl && msg.tunnelStatus === "ready")) {
+        status.tunnelStatus = msg.tunnelStatus;
+      }
     }
     if (typeof msg.listenerCount === "number" && Number.isFinite(msg.listenerCount)) {
       status.listenerCount = Math.max(0, Math.floor(msg.listenerCount));
@@ -273,29 +391,28 @@ function createBridgeManager({
           : null;
     }
     if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
-      status.tunnelUrl = msg.tunnelUrl.trim().replace(/\/+$/, "");
-      status.tunnelStatus = "ready";
-      status.tunnelError = null;
-      status.error = null;
-      stopTunnelPoll();
+      beginTunnelWarm(msg.tunnelUrl.trim().replace(/\/+$/, ""));
     } else if (msg.tunnelUrl === "forwarded" && lastSettings && lastSettings.listenAlong) {
       const fromFile = readTunnelUrlFile(stageDir);
       if (fromFile) {
-        status.tunnelUrl = fromFile;
-        status.tunnelStatus = "ready";
-        status.tunnelError = null;
-        status.error = null;
-        stopTunnelPoll();
+        beginTunnelWarm(fromFile);
       }
-    } else if ("tunnelUrl" in msg && msg.tunnelUrl === null && status.tunnelStatus !== "ready") {
+    } else if (
+      "tunnelUrl" in msg &&
+      msg.tunnelUrl === null &&
+      status.tunnelStatus !== "ready" &&
+      status.tunnelStatus !== "warming"
+    ) {
       status.tunnelUrl = null;
     }
     if (status.tunnelStatus === "error") {
       stopTunnelPoll();
+      stopTunnelWarm();
       if (status.tunnelError) {
         status.error = status.tunnelError;
       }
     } else if (status.tunnelStatus === "off") {
+      stopTunnelWarm();
       status.tunnelUrl = null;
       status.tunnelError = null;
       status.listenerCount = 0;
@@ -378,7 +495,7 @@ function createBridgeManager({
         stopTunnelPoll();
         return;
       }
-      if (status.tunnelUrl || status.tunnelStatus === "error") {
+      if (status.tunnelUrl || status.tunnelStatus === "warming" || status.tunnelStatus === "error") {
         stopTunnelPoll();
         return;
       }
@@ -402,7 +519,7 @@ function createBridgeManager({
     if (!status.connected || !lastSettings || !lastSettings.rpcEnabled || !lastSettings.listenAlong) {
       return false;
     }
-    if (status.tunnelUrl) return false;
+    if (status.tunnelUrl || status.tunnelStatus === "warming") return false;
     status.error = null;
     status.tunnelError = null;
     status.tunnelStatus = "starting";
@@ -444,15 +561,16 @@ function createBridgeManager({
       token: typeof settings.customTunnelToken === "string" ? settings.customTunnelToken : "",
     });
     if (settings.rpcEnabled && settings.listenAlong) {
-      if (!status.tunnelUrl) {
+      if (!status.tunnelUrl && status.tunnelStatus !== "warming") {
         status.tunnelStatus = "starting";
         status.tunnelError = null;
       }
       send({ type: "TUNNEL_ON" });
       tunnelEverRequested = true;
-      startTunnelPoll();
+      if (status.tunnelStatus !== "warming") startTunnelPoll();
     } else {
       stopTunnelPoll();
+      stopTunnelWarm();
       status.tunnelUrl = null;
       status.tunnelStatus = "off";
       status.tunnelError = null;
@@ -556,6 +674,7 @@ function createBridgeManager({
 
     proc.on("close", () => {
       stopTunnelPoll();
+      stopTunnelWarm();
       stopWatchdog();
       status.connected = false;
       resetLiveStatusFields();
@@ -674,6 +793,7 @@ function createBridgeManager({
   function stop() {
     stopping = true;
     stopTunnelPoll();
+    stopTunnelWarm();
     stopWatchdog();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -761,6 +881,8 @@ function createBridgeManager({
 module.exports = {
   MAX_FRAME_BYTES,
   isValidTunnelUrl,
+  isQuickTunnelUrl,
+  checkCloudflareDoh,
   encodeNativeMessage,
   createFrameDecoder,
   stageBridgeFiles,
