@@ -102,7 +102,10 @@ ytm-desktop/
 - **Full Settings Backup / Restore & Safe Client Migration:** Export/import all settings, EQ/FX presets, Custom CSS templates, and hotkeys (excluding auth tokens/passwords by default), plus safe settings/CSS import from Pear Desktop (`th-ch/youtube-music`).
 - **Lyrics Romanization (JP/KR/etc.):** Optional romaji / romanized line under Japanese, Korean, and non-Latin lyrics in the Lyrics drawer.
 - **Audio Stream Info ("Stats for Nerds" Lite):** Compact stream info readout (codec/format like Opus `251` vs. AAC `141`, sample rate, loudness normalization).
-- **Song-Only / Hide Video Mode & Clean UI Toggles:** Optional toggles to prefer audio-only view / hide video, lock the sidebar compact, frost/blur the top nav bar, or hide Podcasts/clutter shelves on Home.
+- **Song-Only / Hide Video Mode & Clean UI Toggles:** Optional toggles to prefer audio-only view / hide video, lock the sidebar compact, frost/blur the top nav bar, enable **Ambient Mode** album-art glow, hide Podcasts/clutter shelves on Home, enable **Low-Power / Performance Mode** (disables heavy animations/ripples), or use an **Unobtrusive Player Bar** (slims when idle, expands on hover).
+- **Real-Time Audio Visualizer:** Opt-in live spectrum/waveform bars in the player (DRM-aware, piggybacking on the Web Audio FX graph).
+- **Captions Selector & Video Quality Lock:** Remember preferred closed-caption language (or auto-disable auto-CC on music videos) and lock default video quality (e.g. lowest resolution to save bandwidth/CPU or max quality).
+- **Album Bulk Actions:** Quick one-click **Like All** / **Unlike All** controls on album pages.
 - **Auto-Pause on Lock Screen (`Win+L`) & Fullscreen Focus Mode (`F11`):** Optional auto-pause on Windows lock screen and clean fullscreen listening mode.
 
 ### Future

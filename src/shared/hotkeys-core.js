@@ -4,7 +4,32 @@ const DEFAULT_HOTKEYS = Object.freeze({
   playPause: "CommandOrControl+Alt+Space",
   next: "CommandOrControl+Alt+Right",
   prev: "CommandOrControl+Alt+Left",
+  volUp: "",
+  volDown: "",
+  mute: "",
+  like: "",
+  dislike: "",
+  seekBack: "",
+  seekForward: "",
+  toggleMini: "",
+  toggleLyrics: "",
+  abSetA: "",
+  abSetB: "",
 });
+
+const OPTIONAL_HOTKEY_FIELDS = Object.freeze([
+  "volUp",
+  "volDown",
+  "mute",
+  "like",
+  "dislike",
+  "seekBack",
+  "seekForward",
+  "toggleMini",
+  "toggleLyrics",
+  "abSetA",
+  "abSetB",
+]);
 
 const MODIFIERS = new Set([
   "CommandOrControl",
@@ -76,15 +101,20 @@ function isValidAccelerator(acc) {
 
 function normalizeHotkeys(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
-  return {
+  const out = {
     playPause: isValidAccelerator(src.playPause) ? src.playPause.trim() : DEFAULT_HOTKEYS.playPause,
     next: isValidAccelerator(src.next) ? src.next.trim() : DEFAULT_HOTKEYS.next,
     prev: isValidAccelerator(src.prev) ? src.prev.trim() : DEFAULT_HOTKEYS.prev,
   };
+  for (const field of OPTIONAL_HOTKEY_FIELDS) {
+    out[field] = isValidAccelerator(src[field]) ? src[field].trim() : "";
+  }
+  return out;
 }
 
 module.exports = {
   DEFAULT_HOTKEYS,
+  OPTIONAL_HOTKEY_FIELDS,
   isValidAccelerator,
   normalizeHotkeys,
 };

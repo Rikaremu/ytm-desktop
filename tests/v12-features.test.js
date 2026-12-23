@@ -52,11 +52,12 @@ test("volume-core applies perceptual exponential curve, inverts cleanly, and ste
   assert.equal(stepLinearVolume(0.99, 1, 5), 1);
 });
 
-test("speed-core clamps playback rate to [0.5, 2.0] in 0.05 increments", () => {
+test("speed-core clamps playback rate to [0.0625, 16] with millisecond precision", () => {
   assert.equal(clampPlaybackRate(1), 1);
-  assert.equal(clampPlaybackRate(0.2), 0.5);
-  assert.equal(clampPlaybackRate(3.5), 2);
-  assert.equal(clampPlaybackRate(1.23), 1.25);
+  assert.equal(clampPlaybackRate(0.01), 0.063);
+  assert.equal(clampPlaybackRate(25.45), 16);
+  assert.equal(clampPlaybackRate(1.23), 1.23);
+  assert.equal(clampPlaybackRate(2.5), 2.5);
   assert.equal(clampPlaybackRate("bad"), 1);
 });
 
@@ -251,10 +252,12 @@ test("hotkeys-core validates accelerators and settings-schema strips sensitive t
   assert.equal(isValidAccelerator("MediaPlayPause"), true);
   assert.equal(isValidAccelerator("A"), false);
   assert.equal(isValidAccelerator("Ctrl+Ctrl+A"), false);
-  assert.deepEqual(normalizeHotkeys({ playPause: "invalid", next: "Alt+N" }), {
+  assert.deepEqual(normalizeHotkeys({ playPause: "invalid", next: "Alt+N", volUp: "CommandOrControl+Alt+Up" }), {
+    ...DEFAULT_HOTKEYS,
     playPause: DEFAULT_HOTKEYS.playPause,
     next: "Alt+N",
     prev: DEFAULT_HOTKEYS.prev,
+    volUp: "CommandOrControl+Alt+Up",
   });
 
   const full = normalizeSettings({

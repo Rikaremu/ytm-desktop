@@ -33,6 +33,10 @@ function createSettingsStore(filePath) {
       ...state,
       ...safePatch,
       eq: safePatch.eq ? { ...state.eq, ...safePatch.eq } : state.eq,
+      audioFx: safePatch.audioFx ? { ...state.audioFx, ...safePatch.audioFx } : state.audioFx,
+      addonPrefs: safePatch.addonPrefs ? { ...state.addonPrefs, ...safePatch.addonPrefs } : state.addonPrefs,
+      uiTweaks: safePatch.uiTweaks ? { ...state.uiTweaks, ...safePatch.uiTweaks } : state.uiTweaks,
+      blocklist: safePatch.blocklist ? { ...state.blocklist, ...safePatch.blocklist } : state.blocklist,
       lastfm: safePatch.lastfm ? { ...state.lastfm, ...safePatch.lastfm } : state.lastfm,
       listenbrainz: safePatch.listenbrainz
         ? { ...state.listenbrainz, ...safePatch.listenbrainz }

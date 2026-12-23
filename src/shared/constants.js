@@ -70,6 +70,18 @@ const IPC = Object.freeze({
   CSS_TEMPLATES_EXPORT: "ytm:css-templates-export",
   CSS_TEMPLATES_IMPORT: "ytm:css-templates-import",
   CSS_CAPTURE_DYNAMIC: "ytm:css-capture-dynamic",
+  SETTINGS_EXPORT: "ytm:settings-export",
+  SETTINGS_IMPORT: "ytm:settings-import",
+  PEAR_IMPORT: "ytm:pear-import",
+  ADBLOCK_REFRESH: "ytm:adblock-refresh",
+  ADBLOCK_STATUS_GET: "ytm:adblock-status-get",
+  STREAM_INFO: "ytm:stream-info",
+  STREAM_INFO_GET: "ytm:stream-info-get",
+  HOT_CUES_SET: "ytm:hot-cues-set",
+  HOT_CUES_CLEAR: "ytm:hot-cues-clear",
+  PLAYLIST_TRUE_SHUFFLE: "ytm:playlist-true-shuffle",
+  PLAYLIST_RECOMMEND: "ytm:playlist-recommend",
+  TOGGLE_FULLSCREEN: "ytm:toggle-fullscreen",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({

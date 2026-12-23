@@ -8,10 +8,35 @@ const { DEFAULT_COMPANION_PORT, clampCompanionPort } = require("./companion-api-
 const { DEFAULT_HOTKEYS, normalizeHotkeys } = require("./hotkeys-core");
 const { clampZoomFactor, normalizeWindowBounds } = require("./window-bounds-core");
 const { normalizeCssTemplates } = require("./css-templates-core");
+const { DEFAULT_AUDIO_FX, normalizeAudioFx } = require("./audio-fx-core");
+const { normalizeHotCuesMap } = require("./hot-cues-core");
+const { normalizeBlocklist } = require("./blocklist-core");
 
 const VALID_THEMES = new Set(Object.keys(THEME_PRESETS));
 const VALID_SB_CATS = new Set(SPONSORBLOCK_CATEGORIES);
 const VALID_EQ_PRESETS = new Set([...Object.keys(EQ_PRESETS), "custom"]);
+const VALID_RYD_FORMATS = new Set(["compact", "exact", "ratio"]);
+const VALID_CAPTIONS_MODES = new Set(["default", "off", "en", "ja", "ko", "es", "pt"]);
+const VALID_VIDEO_QUALITIES = new Set(["auto", "tiny", "small", "medium", "large", "hd720", "hd1080", "highres"]);
+
+const DEFAULT_ADDON_PREFS = Object.freeze({
+  sbShowToast: true,
+  sbAutoSkip: true,
+  rydFormat: "compact", // compact | exact | ratio
+  rydShowRatio: false,
+  captionsMode: "default", // default | off | en | ja | ko | es | pt
+  videoQuality: "auto", // auto | tiny | small | medium | large | hd720 | hd1080 | highres
+});
+
+const DEFAULT_UI_TWEAKS = Object.freeze({
+  hideVideo: false,
+  ambientMode: false,
+  blurNavBar: false,
+  compactSidebar: false,
+  hidePodcasts: false,
+  performanceMode: false,
+  unobtrusivePlayer: false,
+});
 
 const DEFAULT_SETTINGS = Object.freeze({
   rpcEnabled: true,
@@ -38,6 +63,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   skipDisliked: false,
   disableAutoplayOnLaunch: false,
   addToTopOfPlaylist: false,
+  resumeLastTrack: false,
+  lastTrack: null,
+  pauseOnLockScreen: false,
+  lyricsRomanize: false,
   audioOutputDeviceId: "",
   miniPlayerLyrics: true,
   trackNotifications: false,
@@ -57,6 +86,12 @@ const DEFAULT_SETTINGS = Object.freeze({
     preamp: 0,
     bands: Object.freeze(new Array(EQ_BANDS.length).fill(0)),
   }),
+  audioFx: DEFAULT_AUDIO_FX,
+  hotCuesEnabled: false,
+  hotCues: Object.freeze({}),
+  blocklist: Object.freeze({ artists: Object.freeze([]), tracks: Object.freeze([]) }),
+  addonPrefs: DEFAULT_ADDON_PREFS,
+  uiTweaks: DEFAULT_UI_TWEAKS,
   lastfm: Object.freeze({
     enabled: false,
     apiKey: "",
@@ -91,6 +126,45 @@ function normalizeEq(rawEq) {
     preset,
     preamp: clampDb(src.preamp ?? 0),
     bands,
+  };
+}
+
+function normalizeAddonPrefs(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    sbShowToast: src.sbShowToast === undefined ? DEFAULT_ADDON_PREFS.sbShowToast : Boolean(src.sbShowToast),
+    sbAutoSkip: src.sbAutoSkip === undefined ? DEFAULT_ADDON_PREFS.sbAutoSkip : Boolean(src.sbAutoSkip),
+    rydFormat: VALID_RYD_FORMATS.has(src.rydFormat) ? src.rydFormat : DEFAULT_ADDON_PREFS.rydFormat,
+    rydShowRatio: Boolean(src.rydShowRatio),
+    captionsMode: VALID_CAPTIONS_MODES.has(src.captionsMode) ? src.captionsMode : DEFAULT_ADDON_PREFS.captionsMode,
+    videoQuality: VALID_VIDEO_QUALITIES.has(src.videoQuality) ? src.videoQuality : DEFAULT_ADDON_PREFS.videoQuality,
+  };
+}
+
+function normalizeUiTweaks(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    hideVideo: Boolean(src.hideVideo),
+    ambientMode: Boolean(src.ambientMode),
+    blurNavBar: Boolean(src.blurNavBar),
+    compactSidebar: Boolean(src.compactSidebar),
+    hidePodcasts: Boolean(src.hidePodcasts),
+    performanceMode: Boolean(src.performanceMode),
+    unobtrusivePlayer: Boolean(src.unobtrusivePlayer),
+  };
+}
+
+function normalizeLastTrack(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const videoId = typeof raw.videoId === "string" && /^[a-zA-Z0-9_-]{11}$/.test(raw.videoId) ? raw.videoId : "";
+  if (!videoId) return null;
+  const t = Number(raw.timeSec);
+  const timeSec = Number.isFinite(t) && t >= 0 && t < 86400 ? Math.floor(t) : 0;
+  return {
+    videoId,
+    timeSec,
+    title: typeof raw.title === "string" ? raw.title.trim().slice(0, 140) : "",
+    artist: typeof raw.artist === "string" ? raw.artist.trim().slice(0, 80) : "",
   };
 }
 
@@ -166,6 +240,10 @@ function normalizeSettings(raw) {
     skipDisliked: Boolean(src.skipDisliked),
     disableAutoplayOnLaunch: Boolean(src.disableAutoplayOnLaunch),
     addToTopOfPlaylist: Boolean(src.addToTopOfPlaylist),
+    resumeLastTrack: Boolean(src.resumeLastTrack),
+    lastTrack: normalizeLastTrack(src.lastTrack),
+    pauseOnLockScreen: Boolean(src.pauseOnLockScreen),
+    lyricsRomanize: Boolean(src.lyricsRomanize),
     audioOutputDeviceId:
       typeof src.audioOutputDeviceId === "string" ? src.audioOutputDeviceId.trim().slice(0, 256) : "",
     miniPlayerLyrics:
@@ -185,6 +263,12 @@ function normalizeSettings(raw) {
     zoomFactor: clampZoomFactor(src.zoomFactor ?? DEFAULT_SETTINGS.zoomFactor),
     windowBounds: normalizeWindowBounds(src.windowBounds),
     eq: normalizeEq(src.eq),
+    audioFx: normalizeAudioFx(src.audioFx),
+    hotCuesEnabled: Boolean(src.hotCuesEnabled),
+    hotCues: normalizeHotCuesMap(src.hotCues),
+    blocklist: normalizeBlocklist(src.blocklist),
+    addonPrefs: normalizeAddonPrefs(src.addonPrefs),
+    uiTweaks: normalizeUiTweaks(src.uiTweaks),
     lastfm: normalizeLastFm(src.lastfm),
     listenbrainz: normalizeListenBrainz(src.listenbrainz),
     companionApi: normalizeCompanionApi(src.companionApi),
@@ -210,6 +294,11 @@ function pickYtmSettings(settings) {
     addToTopOfPlaylist: s.addToTopOfPlaylist,
     audioOutputDeviceId: s.audioOutputDeviceId,
     eq: { ...s.eq, bands: [...s.eq.bands] },
+    audioFx: { ...s.audioFx },
+    hotCuesEnabled: s.hotCuesEnabled,
+    hotCues: { ...s.hotCues },
+    blocklist: { artists: [...s.blocklist.artists], tracks: [...s.blocklist.tracks] },
+    addonPrefs: { ...s.addonPrefs },
   };
 }
 
@@ -230,6 +319,8 @@ function didBridgeSettingsChange(prev, next) {
 }
 
 module.exports = {
+  DEFAULT_ADDON_PREFS,
+  DEFAULT_UI_TWEAKS,
   DEFAULT_SETTINGS,
   normalizeSettings,
   clampDb,

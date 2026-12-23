@@ -20,7 +20,7 @@ test("normalizeAbLoop and shouldLoopBack validate points and trigger at point B"
   assert.deepEqual(normalizeAbLoop(null), { a: null, b: null, active: false });
   assert.deepEqual(normalizeAbLoop({ a: 10, b: 10 }), { a: 10, b: null, active: false });
   assert.deepEqual(normalizeAbLoop({ a: 25, b: 12 }), { a: 12, b: 25, active: true });
-  assert.deepEqual(normalizeAbLoop({ a: 12.345, b: 30.678 }), { a: 12.35, b: 30.68, active: true });
+  assert.deepEqual(normalizeAbLoop({ a: 12.345, b: 30.678 }), { a: 12.345, b: 30.678, active: true });
 
   const loop = normalizeAbLoop({ a: 15, b: 45 });
   assert.equal(shouldLoopBack(loop, 14.9, false), false);
