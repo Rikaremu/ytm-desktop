@@ -1,6 +1,10 @@
 # YTM Desktop by Rika Changelog
 
-## Date: 2026-12-23 (v1.3.2 — Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
+## Date: 2026-12-23 (v1.3.2 — ytm-rpc v1.5.0 Bridge, Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
+
+### Bundled Companion Bridge (`ytm-rpc` v1.5.0)
+- **Upgraded Bundled `ytm_bridge.exe` Runtime to `ytm-rpc` v1.5.0:** Includes automatic Master-to-Slave failover, the false-429 checksum hotfix (`v1.4.2.1`), 10-minute idle paused-presence auto-timeout, Listen Along ambient blurred artwork backdrop with improved contrast, background-tab drift sync (`1500ms`), and one-click Resync (`R`) + listener keyboard shortcuts (`M`/`V`/`R`/`1–6`).
+- **Richer Discord & Listen Along Controls:** Added **Sidebar Display** (`Song Title` / `Artist Name` / `App Name`), **Discord App Name** (`YT Music` / `YouTube` via dedicated `youtube_client_id`), **Clean Track Titles** toggle, automatic **Album Name** (`large_text`) extraction from MediaSession, **Host Display Name** (`with <Name>`), and **Host On-Screen Reaction Toasts** floating friends' emoji reactions inside the app.
 
 ### Fixed
 - **Non-Music Playlist Thumbnails (`(!)` Placeholder Fix):** Replaced YouTube Music's `(!)` error placeholder on non-music playlist rows with their real `i.ytimg.com` YouTube thumbnail and a subtle dark hover play badge (`▶`).

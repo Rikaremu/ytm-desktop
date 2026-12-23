@@ -1189,6 +1189,12 @@ app.whenReady().then(async () => {
     onStatus: (status) => {
       if (windowManager) windowManager.broadcastToUi(IPC.BRIDGE_STATUS, status);
     },
+    onReaction: (emoji) => {
+      const s = settingsStore && settingsStore.get();
+      if (s && s.listenAlong && s.showHostReactions !== false && windowManager) {
+        windowManager.sendToYtm(IPC.HOST_REACTION, emoji);
+      }
+    },
     onRequestSync: () => {
       if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "FORCE_SYNC" });
     },

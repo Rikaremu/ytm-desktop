@@ -105,6 +105,61 @@ const linkCard = createYtmLinkCard({
   },
 });
 
+const ALLOWED_HOST_REACTIONS = new Set([
+  "\u2764\ufe0f",
+  "\u{1F525}",
+  "\u{1F3B5}",
+  "\u{1F44F}",
+  "\u{1F62D}",
+  "\u{1F92F}",
+]);
+let reactHost = null;
+let reactShadow = null;
+
+function showHostReaction(emoji) {
+  if (!emoji || !ALLOWED_HOST_REACTIONS.has(emoji) || document.hidden || !document.documentElement) {
+    return;
+  }
+  try {
+    if (!reactHost || !document.documentElement.contains(reactHost)) {
+      reactHost = document.createElement("div");
+      reactHost.id = "ytm-rpc-react-host";
+      reactHost.style.cssText =
+        "position:fixed;right:22px;bottom:92px;width:120px;height:220px;pointer-events:none;z-index:2147483646;overflow:visible;";
+      reactShadow = reactHost.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent =
+        "#stage{position:relative;width:100%;height:100%;pointer-events:none;overflow:visible;}" +
+        ".rf{position:absolute;bottom:0;font-size:26px;line-height:1;opacity:0;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55));" +
+        "animation:ytmRpcFloat 1.85s ease-out forwards;will-change:transform,opacity;}" +
+        "@keyframes ytmRpcFloat{0%{transform:translateY(0) scale(.7);opacity:0}16%{opacity:1;transform:translateY(-22px) scale(1.1)}100%{transform:translateY(-190px) scale(.92);opacity:0}}";
+      const stage = document.createElement("div");
+      stage.id = "stage";
+      reactShadow.append(style, stage);
+      document.documentElement.appendChild(reactHost);
+    }
+    const stage = reactShadow && reactShadow.getElementById("stage");
+    if (!stage) return;
+    while (stage.childNodes.length >= 10) {
+      stage.removeChild(stage.firstChild);
+    }
+    const sp = document.createElement("span");
+    sp.className = "rf";
+    sp.textContent = emoji;
+    sp.style.left = (10 + Math.random() * 68).toFixed(1) + "%";
+    const cleanup = () => {
+      if (sp.parentNode) sp.parentNode.removeChild(sp);
+    };
+    sp.addEventListener("animationend", cleanup, { once: true });
+    setTimeout(cleanup, 2400);
+    stage.appendChild(sp);
+  } catch (_) {}
+}
+
+ipcRenderer.on(IPC.HOST_REACTION, (_ev, emoji) => {
+  showHostReaction(emoji);
+});
+
 ipcRenderer.on(IPC.YT_LINK_BANNER, (_ev, payload) => {
   linkCard.showBanner(payload);
 });
@@ -298,6 +353,7 @@ function getState() {
 
   let title = (meta && meta.title) || "";
   let artist = (meta && meta.artist) || "";
+  const album = ((meta && meta.album) || "").trim();
 
   // Fallback to player bar DOM if mediaSession metadata is momentarily empty while minimized
   if (!title) {
@@ -361,6 +417,7 @@ function getState() {
     type: "STATE",
     title,
     artist,
+    album,
     artworkUrl,
     currentTime: curTime,
     duration,

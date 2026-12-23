@@ -16,6 +16,8 @@ const VALID_THEMES = new Set(Object.keys(THEME_PRESETS));
 const VALID_SB_CATS = new Set(SPONSORBLOCK_CATEGORIES);
 const VALID_EQ_PRESETS = new Set([...Object.keys(EQ_PRESETS), "custom"]);
 const VALID_RYD_FORMATS = new Set(["compact", "exact", "ratio"]);
+const VALID_STATUS_DISPLAY = new Set(["details", "state", "name"]);
+const VALID_YTM_APP = new Set(["ytmusic", "youtube"]);
 const VALID_CAPTIONS_MODES = new Set(["default", "off", "en", "ja", "ko", "es", "pt"]);
 const VALID_VIDEO_QUALITIES = new Set(["auto", "tiny", "small", "medium", "large", "hd720", "hd1080", "highres"]);
 
@@ -43,7 +45,12 @@ const DEFAULT_SETTINGS = Object.freeze({
   showSessionTimer: true,
   showPaused: false,
   showLyricsButton: false,
+  statusDisplayType: "details",
+  cleanTitles: false,
+  ytmApp: "ytmusic",
   listenAlong: false,
+  showHostReactions: true,
+  hostName: "",
   roomPasswordEnabled: false,
   roomPassword: "",
   customTunnelEnabled: false,
@@ -215,7 +222,17 @@ function normalizeSettings(raw) {
         : Boolean(src.showSessionTimer),
     showPaused: Boolean(src.showPaused),
     showLyricsButton: Boolean(src.showLyricsButton),
+    statusDisplayType: VALID_STATUS_DISPLAY.has(src.statusDisplayType)
+      ? src.statusDisplayType
+      : DEFAULT_SETTINGS.statusDisplayType,
+    cleanTitles: Boolean(src.cleanTitles),
+    ytmApp: VALID_YTM_APP.has(src.ytmApp) ? src.ytmApp : DEFAULT_SETTINGS.ytmApp,
     listenAlong: Boolean(src.listenAlong),
+    showHostReactions:
+      src.showHostReactions === undefined
+        ? DEFAULT_SETTINGS.showHostReactions
+        : Boolean(src.showHostReactions),
+    hostName: typeof src.hostName === "string" ? src.hostName.trim().slice(0, 32) : "",
     roomPasswordEnabled: Boolean(src.roomPasswordEnabled),
     roomPassword: typeof src.roomPassword === "string" ? src.roomPassword.slice(0, 64) : "",
     customTunnelEnabled: Boolean(src.customTunnelEnabled),
@@ -309,7 +326,11 @@ function didBridgeSettingsChange(prev, next) {
     Boolean(prev.showSessionTimer) !== Boolean(next.showSessionTimer) ||
     Boolean(prev.showPaused) !== Boolean(next.showPaused) ||
     Boolean(prev.showLyricsButton) !== Boolean(next.showLyricsButton) ||
+    String(prev.statusDisplayType || "details") !== String(next.statusDisplayType || "details") ||
+    Boolean(prev.cleanTitles) !== Boolean(next.cleanTitles) ||
+    String(prev.ytmApp || "ytmusic") !== String(next.ytmApp || "ytmusic") ||
     Boolean(prev.listenAlong) !== Boolean(next.listenAlong) ||
+    String(prev.hostName || "") !== String(next.hostName || "") ||
     Boolean(prev.roomPasswordEnabled) !== Boolean(next.roomPasswordEnabled) ||
     String(prev.roomPassword || "") !== String(next.roomPassword || "") ||
     Boolean(prev.customTunnelEnabled) !== Boolean(next.customTunnelEnabled) ||

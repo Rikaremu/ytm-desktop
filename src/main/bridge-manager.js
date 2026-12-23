@@ -235,6 +235,7 @@ function createBridgeManager({
   warmPollMs = 2000,
   maxWarmAttempts = 12,
   onStatus,
+  onReaction = null,
   onRequestSync = null,
   now = Date.now,
   pollIntervalMs = 1000,
@@ -548,6 +549,13 @@ function createBridgeManager({
       showSessionTimer: settings.showSessionTimer !== false,
       showPaused: Boolean(settings.showPaused),
       showLyricsButton: Boolean(settings.showLyricsButton),
+      statusDisplayType: settings.statusDisplayType || "details",
+      cleanTitles: Boolean(settings.cleanTitles),
+      ytmApp: settings.ytmApp === "youtube" ? "youtube" : "ytmusic",
+    });
+    send({
+      type: "SET_HOST_NAME",
+      hostName: typeof settings.hostName === "string" ? settings.hostName.trim().slice(0, 32) : "",
     });
     send({
       type: "SET_PASSWORD",
@@ -618,6 +626,8 @@ function createBridgeManager({
       status.connected = true;
       applyStatusFields(msg);
       emitStatus();
+    } else if (msg.type === "REACTION" && typeof msg.emoji === "string") {
+      if (typeof onReaction === "function") onReaction(msg.emoji);
     } else if (msg.type === "OK") {
       if (!status.connected) {
         status.connected = true;

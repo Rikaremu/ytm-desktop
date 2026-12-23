@@ -135,7 +135,13 @@ const chkRpc = document.getElementById("chk-rpc");
 const chkRpcTimer = document.getElementById("chk-rpc-timer");
 const chkRpcPaused = document.getElementById("chk-rpc-paused");
 const chkRpcLyrics = document.getElementById("chk-rpc-lyrics");
+const chkRpcCleanTitles = document.getElementById("chk-rpc-clean-titles");
+const selRpcSidebar = document.getElementById("sel-rpc-sidebar");
+const selRpcApp = document.getElementById("sel-rpc-app");
 const chkListen = document.getElementById("chk-listen");
+const chkHostReactions = document.getElementById("chk-host-reactions");
+const inpHostName = document.getElementById("inp-host-name");
+const btnSaveHostName = document.getElementById("btn-save-host-name");
 const cfProgressBox = document.getElementById("cf-progress-box");
 const cfProgressLabel = document.getElementById("cf-progress-label");
 const cfBarFill = document.getElementById("cf-bar-fill");
@@ -649,7 +655,14 @@ function renderSettings() {
   chkRpcTimer.checked = settings.showSessionTimer !== false;
   chkRpcPaused.checked = Boolean(settings.showPaused);
   chkRpcLyrics.checked = Boolean(settings.showLyricsButton);
+  chkRpcCleanTitles.checked = Boolean(settings.cleanTitles);
+  selRpcSidebar.value = settings.statusDisplayType || "details";
+  selRpcApp.value = settings.ytmApp === "youtube" ? "youtube" : "ytmusic";
   chkListen.checked = Boolean(settings.listenAlong);
+  chkHostReactions.checked = settings.showHostReactions !== false;
+  if (document.activeElement !== inpHostName) {
+    inpHostName.value = settings.hostName || "";
+  }
   chkPw.checked = Boolean(settings.roomPasswordEnabled);
   pwWrap.classList.toggle("hidden", !settings.roomPasswordEnabled);
   if (document.activeElement !== inpPw) {
@@ -823,7 +836,23 @@ chkRpc.addEventListener("change", () => savePatch({ rpcEnabled: chkRpc.checked }
 chkRpcTimer.addEventListener("change", () => savePatch({ showSessionTimer: chkRpcTimer.checked }));
 chkRpcPaused.addEventListener("change", () => savePatch({ showPaused: chkRpcPaused.checked }));
 chkRpcLyrics.addEventListener("change", () => savePatch({ showLyricsButton: chkRpcLyrics.checked }));
+chkRpcCleanTitles.addEventListener("change", () => savePatch({ cleanTitles: chkRpcCleanTitles.checked }));
+selRpcSidebar.addEventListener("change", () => savePatch({ statusDisplayType: selRpcSidebar.value }));
+selRpcApp.addEventListener("change", () => savePatch({ ytmApp: selRpcApp.value }));
 chkListen.addEventListener("change", () => savePatch({ listenAlong: chkListen.checked }));
+chkHostReactions.addEventListener("change", () => savePatch({ showHostReactions: chkHostReactions.checked }));
+function saveHostName() {
+  savePatch({ hostName: inpHostName.value.trim().slice(0, 32) });
+  btnSaveHostName.textContent = "Saved";
+  setTimeout(() => { btnSaveHostName.textContent = "Save"; }, 1200);
+}
+btnSaveHostName.addEventListener("click", saveHostName);
+inpHostName.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    saveHostName();
+  }
+});
 chkPw.addEventListener("change", () => {
   pwWrap.classList.toggle("hidden", !chkPw.checked);
   savePatch({ roomPasswordEnabled: chkPw.checked, roomPassword: inpPw.value });

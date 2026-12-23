@@ -92,6 +92,34 @@
           </label>
         </div>
 
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Clean Track Titles</div>
+            <div class="row-desc">Strip trailing (Official Video), [Official Audio], (Lyrics) on Discord</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-rpc-clean-titles">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-rpc-sidebar">Sidebar Display</label>
+          <select id="sel-rpc-sidebar" class="select-input">
+            <option value="details">Song Title</option>
+            <option value="state">Artist Name</option>
+            <option value="name">App Name</option>
+          </select>
+        </div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-rpc-app">Discord App Name</label>
+          <select id="sel-rpc-app" class="select-input">
+            <option value="ytmusic">YT Music</option>
+            <option value="youtube">YouTube</option>
+          </select>
+        </div>
+
         <div class="divider"></div>
         <div class="sec-title">Listen Along</div>
 
@@ -127,6 +155,26 @@
         </div>
 
         <div class="divider"></div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Host On-Screen Reactions</div>
+            <div class="row-desc">Float friends' Listen Along emoji reactions in the corner</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-host-reactions">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Host Display Name</div>
+          <div class="row-desc">Optional name shown to listeners as "with &lt;Name&gt;" (leave blank for anonymous)</div>
+          <div class="tunnel-row">
+            <input id="inp-host-name" class="text-input" type="text" maxlength="32" placeholder="e.g. Rika">
+            <button id="btn-save-host-name" type="button" class="btn btn-ghost">Save</button>
+          </div>
+        </div>
 
         <div class="row">
           <div class="row-text">

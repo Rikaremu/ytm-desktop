@@ -17,6 +17,7 @@ function shouldSendStateUpdate(prev, next, nowMs = Date.now()) {
   if (
     prev.title !== next.title ||
     prev.artist !== next.artist ||
+    (prev.album || "") !== (next.album || "") ||
     prev.artworkUrl !== next.artworkUrl ||
     prev.videoId !== next.videoId ||
     prev.duration !== next.duration ||

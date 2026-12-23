@@ -400,3 +400,69 @@ test("v1.3.2 window-manager buildUiTweaksCss and main-world DSP script compile c
     assert.equal(/\sstyle\s*=/.test(html), false, `Found inline style attribute in ${rel}`);
   }
 });
+
+test("v1.3.2 bundles ytm-rpc v1.5.0 config (youtube_client_id + isolated port 28453) and relays SET_RPC_SETTINGS, SET_HOST_NAME, and REACTION", async () => {
+  const cfg = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "..", "resources", "bridge", "config.json"), "utf8")
+  );
+  assert.equal(cfg.sync_port, 28453);
+  assert.equal(cfg.youtube_client_id, "1585392184134340731");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-v150-"));
+  const srcDir = path.join(tmp, "src");
+  const stageDir = path.join(tmp, "stage");
+  fs.mkdirSync(srcDir, { recursive: true });
+  fs.writeFileSync(path.join(srcDir, "ytm_bridge.exe"), "mock");
+  fs.writeFileSync(path.join(srcDir, "config.json"), "{}");
+
+  const received = [];
+  const reactions = [];
+  let fakeProc = null;
+  const mockSpawn = () => {
+    const proc = new EventEmitter();
+    proc.stdin = new PassThrough();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    proc.kill = () => proc.emit("close", 0);
+    const { createFrameDecoder } = require("../src/main/bridge-manager");
+    const dec = createFrameDecoder((m) => received.push(m));
+    proc.stdin.on("data", (chunk) => dec.push(chunk));
+    fakeProc = proc;
+    return proc;
+  };
+
+  const mgr = createBridgeManager({
+    sourceDir: srcDir,
+    stageDir,
+    spawnFn: mockSpawn,
+    watchdogIntervalMs: 0,
+    onReaction: (emoji) => reactions.push(emoji),
+  });
+
+  mgr.syncSettings({
+    rpcEnabled: true,
+    listenAlong: true,
+    statusDisplayType: "state",
+    cleanTitles: true,
+    ytmApp: "youtube",
+    hostName: "Rika",
+  });
+  mgr.start();
+  await new Promise((r) => setTimeout(r, 25));
+
+  fakeProc.stdout.write(encodeNativeMessage({ type: "READY", master: true, version: "1.5.0" }));
+  fakeProc.stdout.write(encodeNativeMessage({ type: "REACTION", emoji: "🔥" }));
+  await new Promise((r) => setTimeout(r, 30));
+
+  const rpcMsg = received.find((m) => m.type === "SET_RPC_SETTINGS");
+  const hostMsg = received.find((m) => m.type === "SET_HOST_NAME");
+  assert.ok(rpcMsg);
+  assert.equal(rpcMsg.statusDisplayType, "state");
+  assert.equal(rpcMsg.cleanTitles, true);
+  assert.equal(rpcMsg.ytmApp, "youtube");
+  assert.deepEqual(hostMsg, { type: "SET_HOST_NAME", hostName: "Rika" });
+  assert.deepEqual(reactions, ["🔥"]);
+
+  await mgr.stop();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
