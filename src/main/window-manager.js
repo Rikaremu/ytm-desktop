@@ -44,7 +44,8 @@ function buildUiTweaksCss(uiTweaks, dynamicPalette = null) {
     );
   }
   if (uiTweaks.ambientMode) {
-    const glow = (dynamicPalette && dynamicPalette.accent) || "#ff4458";
+    const rawAccent = dynamicPalette && typeof dynamicPalette.accent === "string" ? dynamicPalette.accent.trim() : "";
+    const glow = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : "#ff4458";
     chunks.push(
       `ytmusic-player-page {
          background: radial-gradient(circle at 30% 25%, ${glow}33 0%, transparent 58%), #030303 !important;

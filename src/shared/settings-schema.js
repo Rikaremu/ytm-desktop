@@ -18,7 +18,7 @@ const VALID_EQ_PRESETS = new Set([...Object.keys(EQ_PRESETS), "custom"]);
 const VALID_RYD_FORMATS = new Set(["compact", "exact", "ratio"]);
 const VALID_STATUS_DISPLAY = new Set(["details", "state", "name"]);
 const VALID_YTM_APP = new Set(["ytmusic", "youtube"]);
-const VALID_CAPTIONS_MODES = new Set(["default", "off", "en", "ja", "ko", "es", "pt"]);
+const VALID_CAPTIONS_MODES = new Set(["default", "off", "en", "ja", "ko", "es", "pt", "fr", "de"]);
 const VALID_VIDEO_QUALITIES = new Set(["auto", "tiny", "small", "medium", "large", "hd720", "hd1080", "highres"]);
 
 const DEFAULT_ADDON_PREFS = Object.freeze({

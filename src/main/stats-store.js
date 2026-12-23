@@ -21,6 +21,7 @@ function createStatsStore(filePath, { now = Date.now } = {}) {
   let activeTrack = null;
   let activeAccumSec = 0;
   let activeLastTickMs = 0;
+  let activeLastPosSec = 0;
   let activePlayCounted = false;
   let activeUnflushedSec = 0;
 
@@ -93,9 +94,19 @@ function createStatsStore(filePath, { now = Date.now } = {}) {
       activeAccumSec = 0;
       activeUnflushedSec = 0;
       activePlayCounted = false;
+      activeLastPosSec = Number(state.currentTime) || 0;
       activeLastTickMs = state.paused ? 0 : tNow;
       return;
     }
+
+    // Detect Repeat-One / track restart so looping a favorite song counts each play
+    const curPos = Number(state.currentTime) || 0;
+    if (activePlayCounted && activeLastPosSec > 20 && curPos < 5) {
+      flushActiveListenSec(tNow);
+      activeAccumSec = 0;
+      activePlayCounted = false;
+    }
+    activeLastPosSec = curPos;
 
     // Update metadata if artwork/duration arrived late
     if (state.artworkUrl) activeTrack.artworkUrl = state.artworkUrl;

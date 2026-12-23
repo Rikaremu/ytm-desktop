@@ -2097,6 +2097,19 @@ window.popoverApi.onCloudflaredProgress((p) => {
   }
 });
 
+window.addEventListener("focus", () => {
+  window.popoverApi.getStreamInfo().then((streamRes) => {
+    if (streamRes && streamRes.track) {
+      currentTrackMeta = streamRes.track;
+      renderHotCues();
+    }
+    if (streamRes && streamRes.stream) renderStreamInfo(streamRes.stream);
+  }).catch(() => {});
+  window.popoverApi.getStats().then((st) => {
+    if (st) renderStatsSummary(st);
+  }).catch(() => {});
+});
+
 Promise.all([
   window.popoverApi.getSettings(),
   window.popoverApi.getBridgeStatus(),
