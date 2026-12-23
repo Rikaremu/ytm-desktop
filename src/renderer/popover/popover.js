@@ -3,10 +3,13 @@
 const {
   EQ_BANDS,
   EQ_PRESETS,
+  AUDIO_FX_PRESETS,
+  DEFAULT_AUDIO_FX,
   THEME_PRESETS,
   BUILT_IN_CSS_TEMPLATES,
   SPONSORBLOCK_CATEGORIES,
   DEFAULT_HOTKEYS,
+  OPTIONAL_HOTKEY_FIELDS,
 } = window.popoverApi.constants;
 
 const SB_LABELS = {
@@ -154,10 +157,19 @@ const inpCtToken = document.getElementById("inp-ct-token");
 const btnSaveCt = document.getElementById("btn-save-ct");
 
 const chkAdblock = document.getElementById("chk-adblock");
+const lblAdblockStatus = document.getElementById("lbl-adblock-status");
+const btnAdblockRefresh = document.getElementById("btn-adblock-refresh");
 const chkSb = document.getElementById("chk-sb");
 const sbCatsWrap = document.getElementById("sb-cats");
+const chkSbAutoSkip = document.getElementById("chk-sb-autoskip");
+const chkSbToast = document.getElementById("chk-sb-toast");
 const chkNonStop = document.getElementById("chk-nonstop");
 const chkRyd = document.getElementById("chk-ryd");
+const selRydFormat = document.getElementById("sel-ryd-format");
+const chkRydRatio = document.getElementById("chk-ryd-ratio");
+const selCaptionsMode = document.getElementById("sel-captions-mode");
+const selVideoQuality = document.getElementById("sel-video-quality");
+const streamInfoLbl = document.getElementById("stream-info-lbl");
 const chkFade = document.getElementById("chk-fade");
 const fadeRow = document.getElementById("fade-row");
 const rngFade = document.getElementById("rng-fade");
@@ -165,6 +177,7 @@ const lblFade = document.getElementById("lbl-fade");
 const chkExpVol = document.getElementById("chk-exp-vol");
 const selVolStep = document.getElementById("sel-vol-step");
 const rngSpeed = document.getElementById("rng-speed");
+const inpSpeed = document.getElementById("inp-speed");
 const lblSpeed = document.getElementById("lbl-speed");
 const btnSpeedReset = document.getElementById("btn-speed-reset");
 const chkPitch = document.getElementById("chk-pitch");
@@ -176,10 +189,28 @@ const btnRefreshAudio = document.getElementById("btn-refresh-audio");
 const sleepStatusLbl = document.getElementById("sleep-status-lbl");
 const btnSleepCancel = document.getElementById("btn-sleep-cancel");
 const sleepPresetBtns = document.querySelectorAll(".sleep-btn[data-sleep]");
+const inpSleepMins = document.getElementById("inp-sleep-mins");
+const btnSleepMins = document.getElementById("btn-sleep-mins");
+const inpSleepTracks = document.getElementById("inp-sleep-tracks");
+const btnSleepTracks = document.getElementById("btn-sleep-tracks");
+const chkSleepFade = document.getElementById("chk-sleep-fade");
+const selSleepAction = document.getElementById("sel-sleep-action");
 const abStatusLbl = document.getElementById("ab-status-lbl");
 const btnAbA = document.getElementById("btn-ab-a");
 const btnAbB = document.getElementById("btn-ab-b");
 const btnAbClear = document.getElementById("btn-ab-clear");
+const inpAbA = document.getElementById("inp-ab-a");
+const inpAbB = document.getElementById("inp-ab-b");
+const btnAbApply = document.getElementById("btn-ab-apply");
+const chkHotCues = document.getElementById("chk-hotcues");
+const hotCuesBox = document.getElementById("hotcues-box");
+const hotCuesGrid = document.getElementById("hotcues-grid");
+const btnHotCuesClear = document.getElementById("btn-hotcues-clear");
+const selBlockType = document.getElementById("sel-block-type");
+const inpBlockText = document.getElementById("inp-block-text");
+const btnBlockAdd = document.getElementById("btn-block-add");
+const btnBlockCurrent = document.getElementById("btn-block-current");
+const blocklistChips = document.getElementById("blocklist-chips");
 const inpYtQuery = document.getElementById("inp-yt-query");
 const btnYtGo = document.getElementById("btn-yt-go");
 const btnImpPick = document.getElementById("btn-imp-pick");
@@ -196,11 +227,84 @@ const hotkeysBox = document.getElementById("hotkeys-box");
 const inpHkPlay = document.getElementById("inp-hk-play");
 const inpHkPrev = document.getElementById("inp-hk-prev");
 const inpHkNext = document.getElementById("inp-hk-next");
+const optionalHkInputs = {
+  volUp: document.getElementById("inp-hk-volUp"),
+  volDown: document.getElementById("inp-hk-volDown"),
+  mute: document.getElementById("inp-hk-mute"),
+  like: document.getElementById("inp-hk-like"),
+  dislike: document.getElementById("inp-hk-dislike"),
+  seekBack: document.getElementById("inp-hk-seekBack"),
+  seekForward: document.getElementById("inp-hk-seekForward"),
+  toggleMini: document.getElementById("inp-hk-toggleMini"),
+  toggleLyrics: document.getElementById("inp-hk-toggleLyrics"),
+  abSetA: document.getElementById("inp-hk-abSetA"),
+  abSetB: document.getElementById("inp-hk-abSetB"),
+};
 const btnHkReset = document.getElementById("btn-hk-reset");
+const chkResumeTrack = document.getElementById("chk-resume-track");
+const chkLockPause = document.getElementById("chk-lock-pause");
+const btnFullscreen = document.getElementById("btn-fullscreen");
 const chkTray = document.getElementById("chk-tray");
 const chkStartup = document.getElementById("chk-startup");
 const chkStartMin = document.getElementById("chk-start-min");
+const btnSettingsExport = document.getElementById("btn-settings-export");
+const btnSettingsImport = document.getElementById("btn-settings-import");
+const btnPearImport = document.getElementById("btn-pear-import");
+const lblMigrationMsg = document.getElementById("lbl-migration-msg");
 const btnResetLogin = document.getElementById("btn-reset-login");
+
+const selFxPreset = document.getElementById("sel-fx-preset");
+const btnFxReset = document.getElementById("btn-fx-reset");
+const rngFxBoost = document.getElementById("rng-fx-boost");
+const inpFxBoost = document.getElementById("inp-fx-boost");
+const chkFxLimiter = document.getElementById("chk-fx-limiter");
+const chkFxReverb = document.getElementById("chk-fx-reverb");
+const rngFxReverbRoom = document.getElementById("rng-fx-reverb-room");
+const lblFxReverbRoom = document.getElementById("lbl-fx-reverb-room");
+const rngFxReverbWet = document.getElementById("rng-fx-reverb-wet");
+const lblFxReverbWet = document.getElementById("lbl-fx-reverb-wet");
+const chkFxDeEsser = document.getElementById("chk-fx-deesser");
+const rngFxDeEsserAmt = document.getElementById("rng-fx-deesser-amt");
+const lblFxDeEsserAmt = document.getElementById("lbl-fx-deesser-amt");
+const chkFxComp = document.getElementById("chk-fx-comp");
+const rngFxCompStr = document.getElementById("rng-fx-comp-str");
+const lblFxCompStr = document.getElementById("lbl-fx-comp-str");
+const rngFxWidth = document.getElementById("rng-fx-width");
+const lblFxWidth = document.getElementById("lbl-fx-width");
+const chkFxMono = document.getElementById("chk-fx-mono");
+const chkFxSilence = document.getElementById("chk-fx-silence");
+const chkFxVis = document.getElementById("chk-fx-vis");
+
+const chkUiHideVideo = document.getElementById("chk-ui-hide-video");
+const chkUiAmbient = document.getElementById("chk-ui-ambient");
+const chkUiBlurNav = document.getElementById("chk-ui-blur-nav");
+const chkUiCompactSide = document.getElementById("chk-ui-compact-side");
+const chkUiHidePodcasts = document.getElementById("chk-ui-hide-podcasts");
+const chkUiPerf = document.getElementById("chk-ui-perf");
+const chkUiUnobtrusive = document.getElementById("chk-ui-unobtrusive");
+
+let currentTrackMeta = null;
+let fxSaveTimer = null;
+let pendingFxPatch = null;
+function scheduleFxSave(fxPatch, immediate = false) {
+  pendingFxPatch = fxPatch;
+  if (fxSaveTimer) {
+    clearTimeout(fxSaveTimer);
+    fxSaveTimer = null;
+  }
+  if (immediate) {
+    const toSend = pendingFxPatch;
+    pendingFxPatch = null;
+    if (toSend) savePatch({ audioFx: toSend });
+    return;
+  }
+  fxSaveTimer = setTimeout(() => {
+    fxSaveTimer = null;
+    const toSend = pendingFxPatch;
+    pendingFxPatch = null;
+    if (toSend) savePatch({ audioFx: toSend });
+  }, 150);
+}
 
 const chkLfm = document.getElementById("chk-lfm");
 const lfmDesc = document.getElementById("lfm-desc");
@@ -368,6 +472,17 @@ customOpt.value = "custom";
 customOpt.textContent = "Custom";
 selEqPreset.appendChild(customOpt);
 
+for (const [key, preset] of Object.entries(AUDIO_FX_PRESETS)) {
+  const opt = document.createElement("option");
+  opt.value = key;
+  opt.textContent = preset.label;
+  selFxPreset.appendChild(opt);
+}
+const customFxOpt = document.createElement("option");
+customFxOpt.value = "custom";
+customFxOpt.textContent = "Custom";
+selFxPreset.appendChild(customFxOpt);
+
 const bandInputs = [];
 const bandLabels = [];
 EQ_BANDS.forEach((hz, idx) => {
@@ -501,14 +616,23 @@ function renderBridge() {
 
   const cfVisible = !cfProgressBox.classList.contains("hidden");
   const bridgeTunnelActive =
-    bridgeStatus.tunnelStatus === "starting" || bridgeStatus.tunnelStatus === "error";
+    bridgeStatus.tunnelStatus === "starting" ||
+    bridgeStatus.tunnelStatus === "warming" ||
+    bridgeStatus.tunnelStatus === "error";
   const showPending = (listenOn || bridgeTunnelActive) && !showTunnel && !cfVisible;
   tunnelPendingBox.classList.toggle("hidden", !showPending);
   if (showPending) {
-    const hasErr = Boolean(rpcOn && (bridgeStatus.tunnelStatus === "error" || bridgeStatus.tunnelError || bridgeStatus.error));
+    const isWarming = bridgeStatus.tunnelStatus === "warming";
+    const hasErr = Boolean(
+      !isWarming &&
+        rpcOn &&
+        (bridgeStatus.tunnelStatus === "error" || bridgeStatus.tunnelError || bridgeStatus.error)
+    );
     if (btnRetryTunnel) btnRetryTunnel.classList.toggle("hidden", !hasErr);
     if (!rpcOn) {
       tunnelPendingLabel.textContent = "Enable Discord Rich Presence to activate the tunnel";
+    } else if (isWarming) {
+      tunnelPendingLabel.textContent = "Warming up link (waiting for Cloudflare DNS)…";
     } else if (bridgeStatus.tunnelError || bridgeStatus.error) {
       tunnelPendingLabel.textContent = bridgeStatus.tunnelError || bridgeStatus.error;
     } else {
@@ -558,13 +682,30 @@ function renderSettings() {
   chkExpVol.checked = Boolean(settings.exponentialVolume);
   selVolStep.value = String(settings.volumeStep || 2);
   const rate = Number(settings.playbackRate) || 1;
-  rngSpeed.value = String(rate);
+  rngSpeed.value = String(Math.max(0.25, Math.min(4, rate)));
+  if (document.activeElement !== inpSpeed) inpSpeed.value = String(rate);
   lblSpeed.textContent = `${rate.toFixed(2)}×`;
   chkPitch.checked = settings.preservesPitch !== false;
   chkSkipDisliked.checked = Boolean(settings.skipDisliked);
   chkNoAutoplay.checked = Boolean(settings.disableAutoplayOnLaunch);
   chkAddTop.checked = Boolean(settings.addToTopOfPlaylist);
   renderAudioDevices();
+
+  const ap = settings.addonPrefs || {};
+  chkSbAutoSkip.checked = ap.sbAutoSkip !== false;
+  chkSbToast.checked = ap.sbShowToast !== false;
+  selRydFormat.value = ap.rydFormat || "compact";
+  chkRydRatio.checked = Boolean(ap.rydShowRatio);
+  selCaptionsMode.value = ap.captionsMode || "default";
+  selVideoQuality.value = ap.videoQuality || "auto";
+
+  chkHotCues.checked = Boolean(settings.hotCuesEnabled);
+  hotCuesBox.classList.toggle("hidden", !settings.hotCuesEnabled);
+  renderHotCues();
+  renderBlocklist();
+
+  chkResumeTrack.checked = Boolean(settings.resumeLastTrack);
+  chkLockPause.checked = Boolean(settings.pauseOnLockScreen);
 
   chkMiniLyrics.checked = settings.miniPlayerLyrics !== false;
   chkNotif.checked = Boolean(settings.trackNotifications);
@@ -574,6 +715,12 @@ function renderSettings() {
   if (!inpHkPlay.classList.contains("recording")) inpHkPlay.value = formatAccelDisplay(hk.playPause);
   if (!inpHkPrev.classList.contains("recording")) inpHkPrev.value = formatAccelDisplay(hk.prev);
   if (!inpHkNext.classList.contains("recording")) inpHkNext.value = formatAccelDisplay(hk.next);
+  for (const field of OPTIONAL_HOTKEY_FIELDS) {
+    const el = optionalHkInputs[field];
+    if (el && !el.classList.contains("recording")) {
+      el.value = formatAccelDisplay(hk[field] || "");
+    }
+  }
   chkTray.checked = Boolean(settings.closeToTray);
   chkStartup.checked = Boolean(settings.startWithWindows);
   chkStartMin.checked = Boolean(settings.startMinimized);
@@ -624,6 +771,37 @@ function renderSettings() {
       bandLabels[idx].textContent = fmtBandDb(val);
     }
   });
+
+  const fx = settings.audioFx || DEFAULT_AUDIO_FX;
+  selFxPreset.value = fx.preset || "off";
+  rngFxBoost.value = String(fx.boostPercent || 100);
+  if (document.activeElement !== inpFxBoost) inpFxBoost.value = String(fx.boostPercent || 100);
+  chkFxLimiter.checked = fx.limiter !== false;
+  chkFxReverb.checked = Boolean(fx.reverbEnabled);
+  rngFxReverbRoom.value = String(fx.reverbRoom ?? 0.45);
+  lblFxReverbRoom.textContent = `${Math.round((fx.reverbRoom ?? 0.45) * 100)}%`;
+  rngFxReverbWet.value = String(fx.reverbWet ?? 0.25);
+  lblFxReverbWet.textContent = `${Math.round((fx.reverbWet ?? 0.25) * 100)}%`;
+  chkFxDeEsser.checked = Boolean(fx.deEsserEnabled);
+  rngFxDeEsserAmt.value = String(fx.deEsserAmount ?? 4);
+  lblFxDeEsserAmt.textContent = `-${fx.deEsserAmount ?? 4} dB`;
+  chkFxComp.checked = Boolean(fx.compressorEnabled);
+  rngFxCompStr.value = String(fx.compressorStrength ?? 0.5);
+  lblFxCompStr.textContent = `${Math.round((fx.compressorStrength ?? 0.5) * 100)}%`;
+  rngFxWidth.value = String(fx.stereoWidth ?? 1);
+  lblFxWidth.textContent = `${Math.round((fx.stereoWidth ?? 1) * 100)}%`;
+  chkFxMono.checked = Boolean(fx.mono);
+  chkFxSilence.checked = Boolean(fx.skipSilence);
+  chkFxVis.checked = Boolean(fx.visualizer);
+
+  const ui = settings.uiTweaks || {};
+  chkUiHideVideo.checked = Boolean(ui.hideVideo);
+  chkUiAmbient.checked = Boolean(ui.ambientMode);
+  chkUiBlurNav.checked = Boolean(ui.blurNavBar);
+  chkUiCompactSide.checked = Boolean(ui.compactSidebar);
+  chkUiHidePodcasts.checked = Boolean(ui.hidePodcasts);
+  chkUiPerf.checked = Boolean(ui.performanceMode);
+  chkUiUnobtrusive.checked = Boolean(ui.unobtrusivePlayer);
 
   for (const [id, card] of themeCards.entries()) {
     card.classList.toggle("active", settings.theme === id);
@@ -720,14 +898,300 @@ rngFade.addEventListener("change", () => {
 chkExpVol.addEventListener("change", () => savePatch({ exponentialVolume: chkExpVol.checked }));
 selVolStep.addEventListener("change", () => savePatch({ volumeStep: Number(selVolStep.value) }));
 rngSpeed.addEventListener("input", () => {
-  lblSpeed.textContent = `${Number(rngSpeed.value).toFixed(2)}×`;
+  const v = Number(rngSpeed.value);
+  lblSpeed.textContent = `${v.toFixed(2)}×`;
+  inpSpeed.value = String(v);
 });
 rngSpeed.addEventListener("change", () => savePatch({ playbackRate: Number(rngSpeed.value) }));
+inpSpeed.addEventListener("change", () => {
+  const v = Number(inpSpeed.value);
+  if (!Number.isFinite(v)) return;
+  const clamped = Math.max(0.0625, Math.min(16, v));
+  savePatch({ playbackRate: clamped });
+});
 btnSpeedReset.addEventListener("click", () => savePatch({ playbackRate: 1 }));
 chkPitch.addEventListener("change", () => savePatch({ preservesPitch: chkPitch.checked }));
 chkSkipDisliked.addEventListener("change", () => savePatch({ skipDisliked: chkSkipDisliked.checked }));
 chkNoAutoplay.addEventListener("change", () => savePatch({ disableAutoplayOnLaunch: chkNoAutoplay.checked }));
 chkAddTop.addEventListener("change", () => savePatch({ addToTopOfPlaylist: chkAddTop.checked }));
+
+chkSbAutoSkip.addEventListener("change", () => savePatch({ addonPrefs: { sbAutoSkip: chkSbAutoSkip.checked } }));
+chkSbToast.addEventListener("change", () => savePatch({ addonPrefs: { sbShowToast: chkSbToast.checked } }));
+selRydFormat.addEventListener("change", () => savePatch({ addonPrefs: { rydFormat: selRydFormat.value } }));
+chkRydRatio.addEventListener("change", () => savePatch({ addonPrefs: { rydShowRatio: chkRydRatio.checked } }));
+selCaptionsMode.addEventListener("change", () => savePatch({ addonPrefs: { captionsMode: selCaptionsMode.value } }));
+selVideoQuality.addEventListener("change", () => savePatch({ addonPrefs: { videoQuality: selVideoQuality.value } }));
+chkResumeTrack.addEventListener("change", () => savePatch({ resumeLastTrack: chkResumeTrack.checked }));
+chkLockPause.addEventListener("change", () => savePatch({ pauseOnLockScreen: chkLockPause.checked }));
+btnFullscreen.addEventListener("click", () => window.popoverApi.toggleFullscreen());
+
+function renderAdblockStatus(st) {
+  if (!st) {
+    lblAdblockStatus.textContent = "Unavailable";
+    return;
+  }
+  if (!st.cacheExists) {
+    lblAdblockStatus.textContent = st.ready ? "Active (in-memory)" : "Filter cache not downloaded yet";
+    return;
+  }
+  const kb = Math.max(1, Math.round((st.cacheSizeBytes || 0) / 1024));
+  const dateStr = st.cacheUpdatedAt ? new Date(st.cacheUpdatedAt).toLocaleDateString() : "";
+  lblAdblockStatus.textContent = `Cached (${kb} KB${dateStr ? " · " + dateStr : ""})`;
+}
+
+btnAdblockRefresh.addEventListener("click", async () => {
+  btnAdblockRefresh.disabled = true;
+  btnAdblockRefresh.textContent = "Updating…";
+  try {
+    const res = await window.popoverApi.refreshAdblock().catch(() => null);
+    if (res && res.status) renderAdblockStatus(res.status);
+    btnAdblockRefresh.textContent = res && res.ok ? "Updated!" : "Failed";
+  } finally {
+    setTimeout(() => {
+      btnAdblockRefresh.textContent = "Refresh Now";
+      btnAdblockRefresh.disabled = false;
+    }, 1400);
+  }
+});
+
+function renderStreamInfo(info) {
+  if (!info || !info.codec) {
+    streamInfoLbl.textContent = "Play a track to inspect audio codec";
+    return;
+  }
+  const parts = [info.codec];
+  if (info.bitrateKbps > 0) parts.push(`${info.bitrateKbps} kbps`);
+  if (info.sampleRate > 0) parts.push(`${Math.round(info.sampleRate / 1000)} kHz`);
+  if (typeof info.loudnessDb === "number" && Number.isFinite(info.loudnessDb)) {
+    parts.push(`${info.loudnessDb.toFixed(1)} dB`);
+  }
+  streamInfoLbl.textContent = parts.join(" · ");
+}
+
+function renderHotCues() {
+  if (!hotCuesGrid) return;
+  hotCuesGrid.textContent = "";
+  const vid = (currentTrackMeta && currentTrackMeta.videoId) || "";
+  const cues = (settings && settings.hotCues && vid && settings.hotCues[vid]) || {};
+  for (let i = 0; i <= 9; i++) {
+    const slot = String(i);
+    const cue = cues[slot];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = cue ? "cue-pad set" : "cue-pad";
+    const num = document.createElement("span");
+    num.textContent = slot;
+    const t = document.createElement("span");
+    t.className = "cue-pad-t";
+    t.textContent = cue ? window.popoverApi.formatTimestampMs(cue.timeSec).slice(0, 7) : "—";
+    btn.append(num, t);
+    btn.title = cue
+      ? `Click to jump to ${window.popoverApi.formatTimestampMs(cue.timeSec)} (right-click to clear)`
+      : `Empty slot #${slot} (press Shift+${slot} while playing to save)`;
+    btn.addEventListener("click", () => {
+      if (!cue) return;
+      window.popoverApi.sendPlayerCommand({
+        type: "TRIGGER_HOT_CUE",
+        slot,
+        timeSec: cue.timeSec,
+        speed: cue.speed,
+        preservesPitch: cue.preservesPitch,
+      });
+    });
+    btn.addEventListener("contextmenu", async (ev) => {
+      ev.preventDefault();
+      if (!cue || !vid) return;
+      const next = await window.popoverApi.setHotCue({ videoId: vid, slot, cue: null });
+      if (next) {
+        settings = next;
+        renderSettings();
+      }
+    });
+    hotCuesGrid.appendChild(btn);
+  }
+}
+
+chkHotCues.addEventListener("change", () => savePatch({ hotCuesEnabled: chkHotCues.checked }));
+btnHotCuesClear.addEventListener("click", async () => {
+  const vid = (currentTrackMeta && currentTrackMeta.videoId) || "";
+  if (!vid) return;
+  const next = await window.popoverApi.clearHotCues(vid);
+  if (next) {
+    settings = next;
+    renderSettings();
+  }
+});
+
+function renderBlocklist() {
+  if (!blocklistChips) return;
+  blocklistChips.textContent = "";
+  const bl = (settings && settings.blocklist) || { artists: [], tracks: [] };
+  const items = [
+    ...(bl.artists || []).map((v) => ({ type: "artist", value: v })),
+    ...(bl.tracks || []).map((v) => ({ type: "track", value: v })),
+  ];
+  for (const item of items) {
+    const chip = document.createElement("span");
+    chip.className = "block-chip";
+    const lbl = document.createElement("span");
+    lbl.textContent = `${item.type === "artist" ? "👤" : "♪"} ${item.value}`;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "block-chip-x";
+    rm.textContent = "×";
+    rm.title = "Remove from blocklist";
+    rm.addEventListener("click", () => {
+      const cur = (settings && settings.blocklist) || { artists: [], tracks: [] };
+      const key = item.type === "artist" ? "artists" : "tracks";
+      const nextList = (cur[key] || []).filter((x) => x !== item.value);
+      savePatch({ blocklist: { [key]: nextList } });
+    });
+    chip.append(lbl, rm);
+    blocklistChips.appendChild(chip);
+  }
+}
+
+function addBlocklistEntry(type, rawVal) {
+  const val = String(rawVal || "").trim().slice(0, 100);
+  if (!val || !settings) return;
+  const cur = settings.blocklist || { artists: [], tracks: [] };
+  const key = type === "track" ? "tracks" : "artists";
+  const list = Array.isArray(cur[key]) ? [...cur[key]] : [];
+  if (!list.some((x) => x.toLowerCase() === val.toLowerCase())) {
+    list.push(val);
+    savePatch({ blocklist: { [key]: list } });
+  }
+}
+
+btnBlockAdd.addEventListener("click", () => {
+  addBlocklistEntry(selBlockType.value, inpBlockText.value);
+  inpBlockText.value = "";
+});
+inpBlockText.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    addBlocklistEntry(selBlockType.value, inpBlockText.value);
+    inpBlockText.value = "";
+  }
+});
+btnBlockCurrent.addEventListener("click", () => {
+  if (currentTrackMeta && currentTrackMeta.artist) {
+    addBlocklistEntry("artist", currentTrackMeta.artist);
+  }
+});
+
+function showMigrationMsg(text) {
+  if (!text) {
+    lblMigrationMsg.classList.add("hidden");
+    lblMigrationMsg.textContent = "";
+    return;
+  }
+  lblMigrationMsg.textContent = text;
+  lblMigrationMsg.classList.remove("hidden");
+}
+
+btnSettingsExport.addEventListener("click", async () => {
+  const res = await window.popoverApi.exportSettings().catch(() => null);
+  if (!res || res.canceled) return;
+  showMigrationMsg(res.ok ? "Settings exported cleanly (secrets excluded)." : res.error || "Export failed.");
+});
+btnSettingsImport.addEventListener("click", async () => {
+  const res = await window.popoverApi.importSettings().catch(() => null);
+  if (!res || res.canceled) return;
+  if (res.ok && res.settings) {
+    settings = res.settings;
+    renderSettings();
+    showMigrationMsg("Settings restored!");
+  } else {
+    showMigrationMsg((res && res.error) || "Import failed.");
+  }
+});
+btnPearImport.addEventListener("click", async () => {
+  const res = await window.popoverApi.importPearConfig().catch(() => null);
+  if (!res || res.canceled) return;
+  if (res.ok && res.settings) {
+    settings = res.settings;
+    renderSettings();
+    const count = Array.isArray(res.importedKeys) ? res.importedKeys.length : 0;
+    showMigrationMsg(`Imported ${count} settings from Pear Desktop.`);
+  } else {
+    showMigrationMsg((res && res.error) || "Pear Desktop import failed.");
+  }
+});
+
+// Audio FX Rack bindings
+function updateAudioFxField(patch, immediate = true) {
+  if (!settings) return;
+  const nextFx = { ...(settings.audioFx || DEFAULT_AUDIO_FX), preset: "custom", ...patch };
+  settings.audioFx = nextFx;
+  selFxPreset.value = "custom";
+  scheduleFxSave(nextFx, immediate);
+}
+selFxPreset.addEventListener("change", () => {
+  const key = selFxPreset.value;
+  if (AUDIO_FX_PRESETS[key]) {
+    savePatch({ audioFx: { ...DEFAULT_AUDIO_FX, ...AUDIO_FX_PRESETS[key].values, preset: key } });
+  }
+});
+btnFxReset.addEventListener("click", () => savePatch({ audioFx: { ...DEFAULT_AUDIO_FX } }));
+rngFxBoost.addEventListener("input", () => {
+  const v = Number(rngFxBoost.value);
+  inpFxBoost.value = String(v);
+  updateAudioFxField({ boostPercent: v }, false);
+});
+rngFxBoost.addEventListener("change", () => updateAudioFxField({ boostPercent: Number(rngFxBoost.value) }, true));
+inpFxBoost.addEventListener("change", () => {
+  const v = Math.max(100, Math.min(1000, Math.round(Number(inpFxBoost.value) || 100)));
+  rngFxBoost.value = String(v);
+  inpFxBoost.value = String(v);
+  updateAudioFxField({ boostPercent: v }, true);
+});
+chkFxLimiter.addEventListener("change", () => updateAudioFxField({ limiter: chkFxLimiter.checked }, true));
+chkFxReverb.addEventListener("change", () => updateAudioFxField({ reverbEnabled: chkFxReverb.checked }, true));
+rngFxReverbRoom.addEventListener("input", () => {
+  const v = Number(rngFxReverbRoom.value);
+  lblFxReverbRoom.textContent = `${Math.round(v * 100)}%`;
+  updateAudioFxField({ reverbRoom: v }, false);
+});
+rngFxReverbRoom.addEventListener("change", () => updateAudioFxField({ reverbRoom: Number(rngFxReverbRoom.value) }, true));
+rngFxReverbWet.addEventListener("input", () => {
+  const v = Number(rngFxReverbWet.value);
+  lblFxReverbWet.textContent = `${Math.round(v * 100)}%`;
+  updateAudioFxField({ reverbWet: v }, false);
+});
+rngFxReverbWet.addEventListener("change", () => updateAudioFxField({ reverbWet: Number(rngFxReverbWet.value) }, true));
+chkFxDeEsser.addEventListener("change", () => updateAudioFxField({ deEsserEnabled: chkFxDeEsser.checked }, true));
+rngFxDeEsserAmt.addEventListener("input", () => {
+  const v = Number(rngFxDeEsserAmt.value);
+  lblFxDeEsserAmt.textContent = `-${v} dB`;
+  updateAudioFxField({ deEsserAmount: v }, false);
+});
+rngFxDeEsserAmt.addEventListener("change", () => updateAudioFxField({ deEsserAmount: Number(rngFxDeEsserAmt.value) }, true));
+chkFxComp.addEventListener("change", () => updateAudioFxField({ compressorEnabled: chkFxComp.checked }, true));
+rngFxCompStr.addEventListener("input", () => {
+  const v = Number(rngFxCompStr.value);
+  lblFxCompStr.textContent = `${Math.round(v * 100)}%`;
+  updateAudioFxField({ compressorStrength: v }, false);
+});
+rngFxCompStr.addEventListener("change", () => updateAudioFxField({ compressorStrength: Number(rngFxCompStr.value) }, true));
+rngFxWidth.addEventListener("input", () => {
+  const v = Number(rngFxWidth.value);
+  lblFxWidth.textContent = `${Math.round(v * 100)}%`;
+  updateAudioFxField({ stereoWidth: v }, false);
+});
+rngFxWidth.addEventListener("change", () => updateAudioFxField({ stereoWidth: Number(rngFxWidth.value) }, true));
+chkFxMono.addEventListener("change", () => updateAudioFxField({ mono: chkFxMono.checked }, true));
+chkFxSilence.addEventListener("change", () => updateAudioFxField({ skipSilence: chkFxSilence.checked }, true));
+chkFxVis.addEventListener("change", () => updateAudioFxField({ visualizer: chkFxVis.checked }, true));
+
+// UI & Visual Addons bindings
+chkUiHideVideo.addEventListener("change", () => savePatch({ uiTweaks: { hideVideo: chkUiHideVideo.checked } }));
+chkUiAmbient.addEventListener("change", () => savePatch({ uiTweaks: { ambientMode: chkUiAmbient.checked } }));
+chkUiBlurNav.addEventListener("change", () => savePatch({ uiTweaks: { blurNavBar: chkUiBlurNav.checked } }));
+chkUiCompactSide.addEventListener("change", () => savePatch({ uiTweaks: { compactSidebar: chkUiCompactSide.checked } }));
+chkUiHidePodcasts.addEventListener("change", () => savePatch({ uiTweaks: { hidePodcasts: chkUiHidePodcasts.checked } }));
+chkUiPerf.addEventListener("change", () => savePatch({ uiTweaks: { performanceMode: chkUiPerf.checked } }));
+chkUiUnobtrusive.addEventListener("change", () => savePatch({ uiTweaks: { unobtrusivePlayer: chkUiUnobtrusive.checked } }));
 
 function renderAudioDevices() {
   const savedId = (settings && settings.audioOutputDeviceId) || "";
@@ -792,7 +1256,7 @@ function keyEventToAccelerator(ev) {
   return [...mods, token].join("+");
 }
 
-function bindHotkeyRecorder(inputEl, fieldKey) {
+function bindHotkeyRecorder(inputEl, fieldKey, allowClear = false) {
   inputEl.addEventListener("focus", () => {
     inputEl.classList.add("recording");
     inputEl.value = "Press combo…";
@@ -800,13 +1264,20 @@ function bindHotkeyRecorder(inputEl, fieldKey) {
   inputEl.addEventListener("blur", () => {
     inputEl.classList.remove("recording");
     const hk = (settings && settings.globalShortcutKeys) || DEFAULT_HOTKEYS;
-    inputEl.value = formatAccelDisplay(hk[fieldKey]);
+    inputEl.value = formatAccelDisplay(hk[fieldKey] || "");
   });
   inputEl.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.key === "Escape") {
       inputEl.blur();
+      return;
+    }
+    if (allowClear && (ev.key === "Backspace" || ev.key === "Delete")) {
+      inputEl.classList.remove("recording");
+      inputEl.value = "";
+      inputEl.blur();
+      savePatch({ globalShortcutKeys: { [fieldKey]: "" } });
       return;
     }
     const acc = keyEventToAccelerator(ev);
@@ -817,9 +1288,12 @@ function bindHotkeyRecorder(inputEl, fieldKey) {
     savePatch({ globalShortcutKeys: { [fieldKey]: acc } });
   });
 }
-bindHotkeyRecorder(inpHkPlay, "playPause");
-bindHotkeyRecorder(inpHkPrev, "prev");
-bindHotkeyRecorder(inpHkNext, "next");
+bindHotkeyRecorder(inpHkPlay, "playPause", false);
+bindHotkeyRecorder(inpHkPrev, "prev", false);
+bindHotkeyRecorder(inpHkNext, "next", false);
+for (const field of OPTIONAL_HOTKEY_FIELDS) {
+  if (optionalHkInputs[field]) bindHotkeyRecorder(optionalHkInputs[field], field, true);
+}
 btnHkReset.addEventListener("click", () => {
   savePatch({ globalShortcutKeys: { ...DEFAULT_HOTKEYS } });
 });
@@ -956,6 +1430,13 @@ function fmtSleepRemaining(sec) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function sleepTimerOpts() {
+  return {
+    fadeOut: Boolean(chkSleepFade && chkSleepFade.checked),
+    action: selSleepAction && selSleepAction.value === "quit" ? "quit" : "pause",
+  };
+}
+
 function renderSleepTimer(st) {
   const active = Boolean(st && st.active);
   btnSleepCancel.classList.toggle("hidden", !active);
@@ -965,6 +1446,10 @@ function renderSleepTimer(st) {
   } else if (st.mode === "track_end") {
     sleepStatusLbl.className = "status-badge ok";
     sleepStatusLbl.textContent = "End of track";
+  } else if (st.mode === "tracks") {
+    const n = st.remainingTracks || 1;
+    sleepStatusLbl.className = "status-badge ok";
+    sleepStatusLbl.textContent = `${n} track${n === 1 ? "" : "s"}`;
   } else {
     sleepStatusLbl.className = "status-badge ok";
     sleepStatusLbl.textContent = fmtSleepRemaining(st.remainingSec || 0);
@@ -974,10 +1459,25 @@ function renderSleepTimer(st) {
 sleepPresetBtns.forEach((btn) => {
   btn.addEventListener("click", async () => {
     const val = btn.dataset.sleep;
-    const req = val === "track_end" ? { mode: "track_end" } : { mode: "countdown", minutes: Number(val) };
+    const req =
+      val === "track_end"
+        ? { mode: "track_end", ...sleepTimerOpts() }
+        : { mode: "countdown", minutes: Number(val), ...sleepTimerOpts() };
     const st = await window.popoverApi.setSleepTimer(req);
     renderSleepTimer(st);
   });
+});
+btnSleepMins.addEventListener("click", async () => {
+  const mins = Number(inpSleepMins.value);
+  if (!Number.isFinite(mins) || mins <= 0) return;
+  const st = await window.popoverApi.setSleepTimer({ mode: "countdown", minutes: mins, ...sleepTimerOpts() });
+  renderSleepTimer(st);
+});
+btnSleepTracks.addEventListener("click", async () => {
+  const n = Math.floor(Number(inpSleepTracks.value));
+  if (!Number.isFinite(n) || n <= 0) return;
+  const st = await window.popoverApi.setSleepTimer({ mode: "tracks", trackCount: n, ...sleepTimerOpts() });
+  renderSleepTimer(st);
 });
 btnSleepCancel.addEventListener("click", async () => {
   const st = await window.popoverApi.setSleepTimer({ mode: "off" });
@@ -987,21 +1487,33 @@ btnSleepCancel.addEventListener("click", async () => {
 function renderAbLoop(st) {
   const hasAny = Boolean(st && (st.a !== null || st.b !== null));
   btnAbClear.classList.toggle("hidden", !hasAny);
+  if (document.activeElement !== inpAbA) {
+    inpAbA.value = st && st.a !== null ? window.popoverApi.formatTimestampMs(st.a) : "";
+  }
+  if (document.activeElement !== inpAbB) {
+    inpAbB.value = st && st.b !== null ? window.popoverApi.formatTimestampMs(st.b) : "";
+  }
   if (!hasAny) {
     abStatusLbl.className = "status-badge";
     abStatusLbl.textContent = "Off";
   } else if (st.active) {
     abStatusLbl.className = "status-badge ok";
-    abStatusLbl.textContent = `${fmtSleepRemaining(st.a)} – ${fmtSleepRemaining(st.b)}`;
+    abStatusLbl.textContent = `${window.popoverApi.formatTimestampMs(st.a)} – ${window.popoverApi.formatTimestampMs(st.b)}`;
   } else {
     abStatusLbl.className = "status-badge warn";
-    abStatusLbl.textContent = `A: ${fmtSleepRemaining(st.a)}`;
+    abStatusLbl.textContent = `A: ${window.popoverApi.formatTimestampMs(st.a)}`;
   }
 }
 
 btnAbA.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setA" }));
 btnAbB.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "setB" }));
 btnAbClear.addEventListener("click", () => window.popoverApi.sendAbLoopCmd({ action: "clear" }));
+btnAbApply.addEventListener("click", () => {
+  const a = window.popoverApi.parseTimestampInput(inpAbA.value);
+  const b = window.popoverApi.parseTimestampInput(inpAbB.value);
+  if (a === null && b === null) return;
+  window.popoverApi.sendAbLoopCmd({ action: "setCustom", a, b });
+});
 
 async function submitYtQuery() {
   const q = inpYtQuery.value.trim();
@@ -1333,6 +1845,17 @@ window.popoverApi.onCompanionApiStatus((st) => {
   companionStatus = st || null;
   renderCompanionStatus();
 });
+window.popoverApi.onStreamInfo((info) => {
+  renderStreamInfo(info);
+  if (info && info.videoId && (!currentTrackMeta || currentTrackMeta.videoId !== info.videoId)) {
+    window.popoverApi.getStreamInfo().then((res) => {
+      if (res && res.track) {
+        currentTrackMeta = res.track;
+        renderHotCues();
+      }
+    }).catch(() => {});
+  }
+});
 window.popoverApi.onPlaylistImportProgress(renderImportProgress);
 window.popoverApi.onCloudflaredProgress((p) => {
   if (!p) return;
@@ -1369,12 +1892,17 @@ Promise.all([
   window.popoverApi.getAbLoop(),
   window.popoverApi.getCompanionApiStatus(),
   window.popoverApi.getAudioDevices(),
+  window.popoverApi.getAdblockStatus(),
+  window.popoverApi.getStreamInfo(),
 ])
-  .then(([s, status, eme, update, sleep, abLoop, compSt, devs]) => {
+  .then(([s, status, eme, update, sleep, abLoop, compSt, devs, abSt, streamRes]) => {
     settings = s;
     bridgeStatus = status || bridgeStatus;
     companionStatus = compSt || null;
     if (Array.isArray(devs)) audioDevices = devs;
+    if (streamRes && streamRes.track) currentTrackMeta = streamRes.track;
+    renderAdblockStatus(abSt);
+    renderStreamInfo(streamRes && streamRes.stream ? streamRes.stream : null);
     emeBanner.classList.toggle("hidden", !Boolean(eme && eme.active));
     renderUpdateState(update, false);
     renderSleepTimer(sleep);

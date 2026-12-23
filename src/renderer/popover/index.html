@@ -268,6 +268,16 @@
           </label>
         </div>
 
+        <details class="addon-details">
+          <summary>Adblocker filter status</summary>
+          <div class="addon-body">
+            <div class="status-line">
+              <span id="lbl-adblock-status" class="row-desc">Checking filter cache…</span>
+              <button id="btn-adblock-refresh" type="button" class="btn-mini-action">Refresh Now</button>
+            </div>
+          </div>
+        </details>
+
         <div class="row">
           <div class="row-text">
             <div class="row-title">SponsorBlock</div>
@@ -280,6 +290,14 @@
         </div>
 
         <div id="sb-cats" class="chip-grid"></div>
+
+        <details class="addon-details">
+          <summary>SponsorBlock options</summary>
+          <div class="addon-body">
+            <label class="mini-check"><input type="checkbox" id="chk-sb-autoskip"> Auto-skip segments (off = manual Skip prompt)</label>
+            <label class="mini-check"><input type="checkbox" id="chk-sb-toast"> Show Undo toast after skipping</label>
+          </div>
+        </details>
 
         <div class="row">
           <div class="row-text">
@@ -301,6 +319,47 @@
             <input type="checkbox" id="chk-ryd">
             <span class="slider"></span>
           </label>
+        </div>
+
+        <details class="addon-details">
+          <summary>Return YouTube Dislike display</summary>
+          <div class="addon-body">
+            <div class="eq-top">
+              <label class="small-label" for="sel-ryd-format">Format</label>
+              <select id="sel-ryd-format" class="select-input">
+                <option value="compact">Compact (1.2K)</option>
+                <option value="exact">Exact (1,234)</option>
+                <option value="ratio">Like Ratio (%)</option>
+              </select>
+            </div>
+            <label class="mini-check"><input type="checkbox" id="chk-ryd-ratio"> Show mini like/dislike ratio bar</label>
+          </div>
+        </details>
+
+        <div class="sleep-box">
+          <div class="row-title">Captions &amp; Video Quality</div>
+          <div class="two-col">
+            <select id="sel-captions-mode" class="select-input" aria-label="Captions preference">
+              <option value="default">Captions: Default</option>
+              <option value="off">Captions: Always Off</option>
+              <option value="en">Captions: English</option>
+              <option value="ja">Captions: Japanese</option>
+              <option value="ko">Captions: Korean</option>
+              <option value="es">Captions: Spanish</option>
+              <option value="pt">Captions: Portuguese</option>
+              <option value="fr">Captions: French</option>
+              <option value="de">Captions: German</option>
+            </select>
+            <select id="sel-video-quality" class="select-input" aria-label="Video quality preference">
+              <option value="auto">Quality: Auto</option>
+              <option value="hd1080">Quality: 1080p</option>
+              <option value="hd720">Quality: 720p</option>
+              <option value="large">Quality: 480p</option>
+              <option value="medium">Quality: 360p</option>
+              <option value="small">Quality: 240p</option>
+              <option value="tiny">Quality: 144p</option>
+            </select>
+          </div>
         </div>
 
         <div class="divider"></div>
@@ -346,11 +405,14 @@
         <div class="sleep-box">
           <div class="status-line">
             <span class="row-title">Playback Speed &amp; Pitch</span>
-            <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
+            <div class="inline-num-wrap">
+              <input id="inp-speed" class="text-input num-sm" type="number" min="0.0625" max="16" step="0.05" value="1" title="Custom speed (0.0625× to 16×)">
+              <button id="btn-speed-reset" type="button" class="sleep-btn">1.0×</button>
+            </div>
           </div>
           <div class="preamp-row">
             <span class="small-label">Speed</span>
-            <input id="rng-speed" type="range" min="0.5" max="2" step="0.05" value="1">
+            <input id="rng-speed" type="range" min="0.25" max="4" step="0.05" value="1">
             <span id="lbl-speed" class="db-val">1.00×</span>
           </div>
           <div class="row">
@@ -362,6 +424,11 @@
               <span class="slider"></span>
             </label>
           </div>
+        </div>
+
+        <div class="stream-pill">
+          <span class="small-label">Stream</span>
+          <span id="stream-info-lbl" class="stream-val">Play a track to inspect audio codec</span>
         </div>
 
         <div class="row">
@@ -423,11 +490,28 @@
             <button class="sleep-btn" data-sleep="track_end">Track End</button>
             <button id="btn-sleep-cancel" class="sleep-btn sleep-cancel hidden">Cancel</button>
           </div>
+          <div class="two-col">
+            <div class="tunnel-row">
+              <input id="inp-sleep-mins" class="text-input num-sm" type="number" min="1" max="480" placeholder="Min">
+              <button id="btn-sleep-mins" type="button" class="sleep-btn">Set</button>
+            </div>
+            <div class="tunnel-row">
+              <input id="inp-sleep-tracks" class="text-input num-sm" type="number" min="1" max="20" placeholder="Tracks">
+              <button id="btn-sleep-tracks" type="button" class="sleep-btn">Tracks</button>
+            </div>
+          </div>
+          <div class="status-line">
+            <label class="mini-check"><input type="checkbox" id="chk-sleep-fade"> Fade out</label>
+            <select id="sel-sleep-action" class="select-input sel-compact" aria-label="Sleep timer action">
+              <option value="pause">Pause playback</option>
+              <option value="quit">Quit app</option>
+            </select>
+          </div>
         </div>
 
         <div class="sleep-box">
           <div class="status-line">
-            <span class="row-title">A–B Section Loop</span>
+            <span class="row-title">A–B Section Loop (ms)</span>
             <span id="ab-status-lbl" class="status-badge">Off</span>
           </div>
           <div class="sleep-presets">
@@ -435,13 +519,53 @@
             <button id="btn-ab-b" class="sleep-btn">Set B</button>
             <button id="btn-ab-clear" class="sleep-btn sleep-cancel hidden">Clear</button>
           </div>
+          <div class="tunnel-row">
+            <input id="inp-ab-a" class="text-input mono-inp" type="text" placeholder="A (e.g. 1:12.450)">
+            <input id="inp-ab-b" class="text-input mono-inp" type="text" placeholder="B (e.g. 1:45.200)">
+            <button id="btn-ab-apply" type="button" class="btn btn-ghost">Apply</button>
+          </div>
         </div>
 
         <div class="sleep-box">
-          <div class="row-title">Open YouTube Link or Search YTM</div>
-          <div class="row-desc">Paste any YouTube link/ID (or paste straight into YTM's search bar) to play in YTM or search matches</div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">0–9 Hot-Cue Sampler</div>
+              <div class="row-desc">Shift+0–9 saves a cue · press 0–9 while listening to jump</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-hotcues">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div id="hotcues-box" class="hidden">
+            <div id="hotcues-grid" class="cue-grid"></div>
+            <div class="btn-row">
+              <button id="btn-hotcues-clear" type="button" class="btn-mini-action">Clear Track Cues</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Blocklist ("Trash Bin")</span>
+            <button id="btn-block-current" type="button" class="btn-mini-action">Block Current Artist</button>
+          </div>
           <div class="tunnel-row">
-            <input id="inp-yt-query" class="text-input" type="text" maxlength="500" placeholder="YouTube URL, video ID, or search YTM">
+            <select id="sel-block-type" class="select-input sel-compact" aria-label="Block type">
+              <option value="artist">Artist</option>
+              <option value="track">Track</option>
+            </select>
+            <input id="inp-block-text" class="text-input" type="text" maxlength="100" placeholder="Name to auto-skip…">
+            <button id="btn-block-add" type="button" class="btn btn-ghost">Add</button>
+          </div>
+          <div id="blocklist-chips" class="chip-grid"></div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Open YouTube / Spotify / SoundCloud Link</div>
+          <div class="row-desc">Paste any YouTube, Spotify, SoundCloud, Apple Music, or Bandcamp URL (or paste straight into YTM's search bar)</div>
+          <div class="tunnel-row">
+            <input id="inp-yt-query" class="text-input" type="text" maxlength="500" placeholder="YouTube, Spotify, SoundCloud URL or search">
             <button id="btn-yt-go" type="button" class="btn btn-red">Go</button>
           </div>
         </div>
@@ -504,9 +628,66 @@
             <span class="small-label">Next</span>
             <input id="inp-hk-next" class="text-input hk-input" type="text" readonly placeholder="Press shortcut…">
           </div>
+          <details class="addon-details">
+            <summary>More shortcuts (Backspace to unbind)</summary>
+            <div class="hk-grid hk-more">
+              <span class="small-label">Volume Up</span>
+              <input id="inp-hk-volUp" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Volume Down</span>
+              <input id="inp-hk-volDown" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Mute</span>
+              <input id="inp-hk-mute" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Like</span>
+              <input id="inp-hk-like" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Dislike</span>
+              <input id="inp-hk-dislike" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Seek -10s</span>
+              <input id="inp-hk-seekBack" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Seek +10s</span>
+              <input id="inp-hk-seekForward" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Mini-Player</span>
+              <input id="inp-hk-toggleMini" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Lyrics</span>
+              <input id="inp-hk-toggleLyrics" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Loop Set A</span>
+              <input id="inp-hk-abSetA" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+              <span class="small-label">Loop Set B</span>
+              <input id="inp-hk-abSetB" class="text-input hk-input" type="text" readonly placeholder="Unbound">
+            </div>
+          </details>
           <div class="btn-row">
             <button id="btn-hk-reset" type="button" class="btn btn-ghost">Reset Defaults</button>
           </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Resume Last Track on Launch</div>
+            <div class="row-desc">Reopen your last played song &amp; timestamp next time</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-resume-track">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Auto-Pause on Lock Screen</div>
+            <div class="row-desc">Pause music automatically when locking Windows (Win+L)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-lock-pause">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Fullscreen Focus Mode</div>
+            <div class="row-desc">Toggle borderless fullscreen anytime with F11</div>
+          </div>
+          <button id="btn-fullscreen" type="button" class="btn btn-ghost">Toggle F11</button>
         </div>
 
         <div class="row">
@@ -544,6 +725,17 @@
 
         <div class="divider"></div>
 
+        <div class="sleep-box">
+          <div class="row-title">Backup, Restore &amp; Migration</div>
+          <div class="row-desc">Export or restore settings JSON (secrets excluded) or migrate toggles from Pear Desktop</div>
+          <div class="btn-row">
+            <button id="btn-settings-export" type="button" class="btn btn-ghost">Export JSON</button>
+            <button id="btn-settings-import" type="button" class="btn btn-ghost">Import JSON</button>
+            <button id="btn-pear-import" type="button" class="btn btn-ghost">Import Pear Config</button>
+          </div>
+          <div id="lbl-migration-msg" class="row-desc hidden"></div>
+        </div>
+
         <div class="danger-box">
           <div class="row-text">
             <div class="row-title">Google Sign-In Troubleshooting</div>
@@ -553,12 +745,12 @@
         </div>
       </section>
 
-      <!-- 10-Band Equalizer -->
+      <!-- 10-Band Equalizer & Audio FX Rack -->
       <section id="tab-eq" class="panel hidden">
         <div id="eme-banner" class="eme-banner hidden">
           <div class="eme-title">DRM-Protected Track Detected</div>
-          <div class="eme-desc">Chromium mutes Widevine tracks routed through Web Audio EQ. Disable EQ and reload to restore audio at the same timestamp.</div>
-          <button id="btn-eme-recover" class="btn btn-red">Disable EQ &amp; Reload Track</button>
+          <div class="eme-desc">Chromium mutes Widevine tracks routed through Web Audio EQ/FX. Disable EQ &amp; FX and reload to restore audio at the same timestamp.</div>
+          <button id="btn-eme-recover" class="btn btn-red">Disable EQ/FX &amp; Reload Track</button>
         </div>
 
         <div class="row">
@@ -585,12 +777,216 @@
         </div>
 
         <div id="eq-sliders" class="eq-sliders"></div>
+
+        <div class="divider"></div>
+        <div class="sec-title">Audio FX Rack &amp; Volume Booster</div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-fx-preset">FX Preset</label>
+          <select id="sel-fx-preset" class="select-input"></select>
+          <button id="btn-fx-reset" type="button" class="btn btn-ghost">Reset FX</button>
+        </div>
+
+        <div class="sleep-box">
+          <div class="status-line">
+            <span class="row-title">Volume Booster (100%–1000%)</span>
+            <input id="inp-fx-boost" class="text-input num-sm" type="number" min="100" max="1000" step="10" value="100" aria-label="Volume boost percent">
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Boost</span>
+            <input id="rng-fx-boost" type="range" min="100" max="1000" step="10" value="100">
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Soft Limiter (prevents harsh digital clipping above 100%)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-limiter">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Reverb (Hall / Concert)</div>
+              <div class="row-desc">Procedural stereo room convolution</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-reverb">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Room</span>
+            <input id="rng-fx-reverb-room" type="range" min="0.1" max="1" step="0.05" value="0.45">
+            <span id="lbl-fx-reverb-room" class="db-val">45%</span>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Wet</span>
+            <input id="rng-fx-reverb-wet" type="range" min="0" max="1" step="0.05" value="0.25">
+            <span id="lbl-fx-reverb-wet" class="db-val">25%</span>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">De-esser</div>
+              <div class="row-desc">Tame harsh vocal sibilance around 6.5 kHz</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-deesser">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Cut</span>
+            <input id="rng-fx-deesser-amt" type="range" min="0" max="12" step="0.5" value="4">
+            <span id="lbl-fx-deesser-amt" class="db-val">-4 dB</span>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Dynamics Compressor</div>
+              <div class="row-desc">Smooths quiet &amp; loud parts for late-night listening</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-comp">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preamp-row">
+            <span class="small-label">Drive</span>
+            <input id="rng-fx-comp-str" type="range" min="0" max="1" step="0.05" value="0.5">
+            <span id="lbl-fx-comp-str" class="db-val">50%</span>
+          </div>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Stereo Imaging &amp; Utilities</div>
+          <div class="preamp-row">
+            <span class="small-label">Width</span>
+            <input id="rng-fx-width" type="range" min="0" max="2" step="0.05" value="1">
+            <span id="lbl-fx-width" class="db-val">100%</span>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Mono Downmix (great for single-earbud listening)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-mono">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Skip Dead Silence (auto-skip silent intros/outros)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-silence">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-desc">Real-Time Audio Visualizer (bars above player bar)</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chk-fx-vis">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
       </section>
 
       <!-- Themes & Custom CSS -->
       <section id="tab-appearance" class="panel hidden">
         <div class="small-label">Theme Presets</div>
         <div id="theme-grid" class="theme-grid"></div>
+
+        <div class="divider"></div>
+        <div class="sec-title">UI &amp; Visual Addons</div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Song-Only / Hide Video</div>
+            <div class="row-desc">Keep album artwork focused instead of music videos</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-hide-video">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Ambient Glow Mode</div>
+            <div class="row-desc">Soft atmospheric backdrop glow around the player</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-ambient">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Translucent Blur Navbar</div>
+            <div class="row-desc">Frosted glass top navigation bar on YouTube Music</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-blur-nav">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Compact Icon Sidebar</div>
+            <div class="row-desc">Narrow icon-only left navigation rail</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-compact-side">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Hide Podcasts</div>
+            <div class="row-desc">Hide podcast shelves &amp; chips for a pure music feed</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-hide-podcasts">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Low-Power Performance Mode</div>
+            <div class="row-desc">Disable heavy animations &amp; blur effects to save CPU/RAM</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-perf">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Unobtrusive Player Bar</div>
+            <div class="row-desc">Dim bottom player bar when idle, full opacity on hover</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-ui-unobtrusive">
+            <span class="slider"></span>
+          </label>
+        </div>
 
         <div class="divider"></div>
 

@@ -90,6 +90,10 @@ function renderRpcBadge() {
     rpcDot.className = "status-dot warn";
     rpcLabel.textContent = "No Discord";
     btnRpcPill.title = "Discord is not running — waiting for Discord to connect";
+  } else if (bridgeStatus.connected && bridgeStatus.tunnelStatus === "warming") {
+    rpcDot.className = "status-dot warn";
+    rpcLabel.textContent = "Warming…";
+    btnRpcPill.title = "Warming up Listen Along link (waiting for Cloudflare DNS)…";
   } else if (
     bridgeStatus.connected &&
     bridgeStatus.tunnelUrl &&
@@ -533,10 +537,14 @@ function renderSleepPill(st) {
   if (!show) return;
   if (st.mode === "track_end") {
     btnSleepPill.textContent = "End of track";
-    btnSleepPill.title = "Sleep timer: will pause when the current track ends";
+    btnSleepPill.title = "Sleep timer: will stop when the current track ends";
+  } else if (st.mode === "tracks") {
+    const n = st.remainingTracks || 1;
+    btnSleepPill.textContent = `${n} track${n === 1 ? "" : "s"}`;
+    btnSleepPill.title = `Sleep timer: stopping after ${n} track${n === 1 ? "" : "s"}`;
   } else {
     btnSleepPill.textContent = fmtTime(st.remainingSec || 0);
-    btnSleepPill.title = `Sleep timer: pausing in ${fmtTime(st.remainingSec || 0)}`;
+    btnSleepPill.title = `Sleep timer: stopping in ${fmtTime(st.remainingSec || 0)}`;
   }
 }
 

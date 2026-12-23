@@ -865,7 +865,17 @@ function registerIpcHandlers(ytmSession) {
 
   ipcMain.handle(IPC.STREAM_INFO_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
-    return lastStreamInfo ? { ...lastStreamInfo } : null;
+    const track = lastPlaybackState
+      ? {
+          videoId: lastPlaybackState.videoId || "",
+          title: lastPlaybackState.title || "",
+          artist: lastPlaybackState.artist || "",
+        }
+      : null;
+    return {
+      stream: lastStreamInfo ? { ...lastStreamInfo } : null,
+      track,
+    };
   });
 
   ipcMain.handle(IPC.HOT_CUES_SET, async (ev, payload) => {

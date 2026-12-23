@@ -8,8 +8,10 @@ const {
   THEME_PRESETS,
   SPONSORBLOCK_CATEGORIES,
 } = require("../shared/constants");
-const { DEFAULT_HOTKEYS } = require("../shared/hotkeys-core");
+const { DEFAULT_HOTKEYS, OPTIONAL_HOTKEY_FIELDS } = require("../shared/hotkeys-core");
 const { getBuiltInCssTemplates } = require("../shared/css-templates-core");
+const { AUDIO_FX_PRESETS, DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
+const { parseTimestampInput, formatTimestampMs } = require("../shared/ab-loop-core");
 const pkg = require("../../package.json");
 
 contextBridge.exposeInMainWorld("popoverApi", {
@@ -17,6 +19,8 @@ contextBridge.exposeInMainWorld("popoverApi", {
   constants: {
     EQ_BANDS,
     EQ_PRESETS,
+    AUDIO_FX_PRESETS,
+    DEFAULT_AUDIO_FX,
     THEME_PRESETS: Object.fromEntries(
       Object.entries(THEME_PRESETS).map(([id, t]) => [
         id,
@@ -26,7 +30,10 @@ contextBridge.exposeInMainWorld("popoverApi", {
     BUILT_IN_CSS_TEMPLATES: getBuiltInCssTemplates(),
     SPONSORBLOCK_CATEGORIES,
     DEFAULT_HOTKEYS,
+    OPTIONAL_HOTKEY_FIELDS,
   },
+  parseTimestampInput,
+  formatTimestampMs,
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.SETTINGS_UPDATE, patch),
   getBridgeStatus: () => ipcRenderer.invoke(IPC.BRIDGE_STATUS_GET),
@@ -60,7 +67,22 @@ contextBridge.exposeInMainWorld("popoverApi", {
   getAbLoop: () => ipcRenderer.invoke(IPC.AB_LOOP_GET),
   sendAbLoopCmd: (cmd) => ipcRenderer.send(IPC.AB_LOOP_CMD, cmd),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),
+  exportSettings: () => ipcRenderer.invoke(IPC.SETTINGS_EXPORT),
+  importSettings: () => ipcRenderer.invoke(IPC.SETTINGS_IMPORT),
+  importPearConfig: () => ipcRenderer.invoke(IPC.PEAR_IMPORT),
+  getAdblockStatus: () => ipcRenderer.invoke(IPC.ADBLOCK_STATUS_GET),
+  refreshAdblock: () => ipcRenderer.invoke(IPC.ADBLOCK_REFRESH),
+  getStreamInfo: () => ipcRenderer.invoke(IPC.STREAM_INFO_GET),
+  setHotCue: (payload) => ipcRenderer.invoke(IPC.HOT_CUES_SET, payload),
+  clearHotCues: (videoId) => ipcRenderer.invoke(IPC.HOT_CUES_CLEAR, videoId),
+  sendPlayerCommand: (cmd) => ipcRenderer.send(IPC.PLAYER_COMMAND, cmd),
+  toggleFullscreen: () => ipcRenderer.send(IPC.TOGGLE_FULLSCREEN),
   closePopover: () => ipcRenderer.send(IPC.POPOVER_CLOSE),
+  onStreamInfo: (cb) => {
+    const handler = (_ev, info) => cb(info);
+    ipcRenderer.on(IPC.STREAM_INFO, handler);
+    return () => ipcRenderer.removeListener(IPC.STREAM_INFO, handler);
+  },
   onAudioDevices: (cb) => {
     const handler = (_ev, list) => cb(list);
     ipcRenderer.on(IPC.AUDIO_DEVICES_LIST, handler);

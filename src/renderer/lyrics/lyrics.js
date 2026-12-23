@@ -12,6 +12,7 @@ const offsetControls = document.getElementById("offset-controls");
 const btnOffsetMinus = document.getElementById("btn-offset-minus");
 const btnOffsetReset = document.getElementById("btn-offset-reset");
 const btnOffsetPlus = document.getElementById("btn-offset-plus");
+const btnRomanize = document.getElementById("btn-romanize");
 const btnCopyLyrics = document.getElementById("btn-copy-lyrics");
 
 document.getElementById("btn-close-lyrics").addEventListener("click", () => {
@@ -40,6 +41,7 @@ let activeIdx = -1;
 let userScrolledUntil = 0;
 let drawerVisible = false;
 let tickTimer = null;
+let romanizeEnabled = false;
 
 function stopTick() {
   if (tickTimer) {
@@ -58,6 +60,14 @@ function syncTickLifecycle() {
 }
 
 document.addEventListener("visibilitychange", syncTickLifecycle);
+
+btnRomanize.addEventListener("click", () => {
+  romanizeEnabled = !romanizeEnabled;
+  btnRomanize.classList.toggle("active", romanizeEnabled);
+  window.lyricsApi.updateSettings({ lyricsRomanize: romanizeEnabled }).catch(() => {});
+  if (syncedLines.length > 0) renderSyncedLines(syncedLines);
+  else if (plainLyricsText) renderPlainLyrics(plainLyricsText);
+});
 
 btnCopyLyrics.addEventListener("click", async () => {
   const text =
@@ -103,6 +113,7 @@ function showMessage(msg) {
   lineButtons = [];
   activeIdx = -1;
   lyricsBadge.classList.add("hidden");
+  btnRomanize.classList.add("hidden");
   btnCopyLyrics.classList.add("hidden");
   lyricsLinesEl.classList.add("hidden");
   lyricsPlainEl.classList.add("hidden");
@@ -120,10 +131,25 @@ function renderSyncedLines(lines) {
   activeIdx = -1;
   lyricsLinesEl.textContent = "";
 
+  const canRom = lines.some((l) => window.lyricsApi.hasRomanizableScript(l.text));
+  btnRomanize.classList.toggle("hidden", !canRom);
+  btnRomanize.classList.toggle("active", romanizeEnabled);
+
   lines.forEach((line) => {
     const btn = document.createElement("button");
     btn.className = "lyric-line";
-    btn.textContent = line.text;
+    const main = document.createElement("div");
+    main.textContent = line.text;
+    btn.appendChild(main);
+    if (romanizeEnabled && window.lyricsApi.hasRomanizableScript(line.text)) {
+      const romText = window.lyricsApi.romanizeLine(line.text);
+      if (romText && romText !== line.text) {
+        const rom = document.createElement("div");
+        rom.className = "lyric-romaji";
+        rom.textContent = romText;
+        btn.appendChild(rom);
+      }
+    }
     btn.addEventListener("click", () => {
       userScrolledUntil = 0;
       window.lyricsApi.seekTo(Math.max(0, line.timeSec - lyricOffsetSec));
@@ -151,7 +177,22 @@ function renderPlainLyrics(text) {
   plainLyricsText = text;
   lineButtons = [];
   activeIdx = -1;
-  lyricsPlainEl.textContent = text;
+  const canRom = window.lyricsApi.hasRomanizableScript(text);
+  btnRomanize.classList.toggle("hidden", !canRom);
+  btnRomanize.classList.toggle("active", romanizeEnabled);
+  if (romanizeEnabled && canRom) {
+    const out = [];
+    for (const rawLine of String(text || "").split(/\r?\n/)) {
+      out.push(rawLine);
+      if (window.lyricsApi.hasRomanizableScript(rawLine)) {
+        const rom = window.lyricsApi.romanizeLine(rawLine);
+        if (rom && rom !== rawLine) out.push(`  ${rom}`);
+      }
+    }
+    lyricsPlainEl.textContent = out.join("\n");
+  } else {
+    lyricsPlainEl.textContent = text;
+  }
   lyricsBadge.textContent = "Plain";
   lyricsBadge.className = "badge plain-badge";
   btnCopyLyrics.classList.remove("hidden");
@@ -263,3 +304,15 @@ window.lyricsApi.onThemeAccentChanged((pal) => {
   const accent = pal && pal.accent ? pal.accent : "";
   document.documentElement.style.setProperty("--lyrics-accent", accent || "#ff3333");
 });
+
+function applyRomanizeSetting(s) {
+  const next = Boolean(s && s.lyricsRomanize);
+  if (next === romanizeEnabled) return;
+  romanizeEnabled = next;
+  btnRomanize.classList.toggle("active", romanizeEnabled);
+  if (syncedLines.length > 0) renderSyncedLines(syncedLines);
+  else if (plainLyricsText) renderPlainLyrics(plainLyricsText);
+}
+
+window.lyricsApi.onSettingsChanged(applyRomanizeSetting);
+window.lyricsApi.getSettings().then(applyRomanizeSetting).catch(() => {});

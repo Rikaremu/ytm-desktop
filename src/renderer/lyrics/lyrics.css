@@ -116,6 +116,12 @@ html, body {
   border-color: #3a3a44;
 }
 
+.hdr-btn.active {
+  background: color-mix(in srgb, var(--lyrics-accent, #ff3333) 20%, #16161a);
+  color: #fff;
+  border-color: var(--lyrics-accent, #ff3333);
+}
+
 .close-btn {
   width: 24px;
   height: 24px;
@@ -197,6 +203,18 @@ html, body {
   font-weight: 700;
   background: color-mix(in srgb, var(--lyrics-accent, #ff3333) 14%, transparent);
   border-left-color: var(--lyrics-accent, #ff3333);
+}
+
+.lyric-romaji {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #8f8f9a;
+  line-height: 1.35;
+}
+
+.lyric-line.active .lyric-romaji {
+  color: #d6d6e0;
 }
 
 .plain {

@@ -799,6 +799,174 @@ html, body {
   animation: ytm-spin 0.8s linear infinite;
 }
 
+/* v1.3.2 compact addon panels, FX rack, hot-cues & stream info */
+.addon-details {
+  background: #141416;
+  border: 1px solid #242428;
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+
+.addon-details summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: #a4a4ae;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.addon-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.addon-details summary::before {
+  content: "▸ ";
+  color: #777;
+}
+
+.addon-details[open] summary::before {
+  content: "▾ ";
+}
+
+.addon-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mini-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #c8c8d0;
+  cursor: pointer;
+}
+
+.mini-check input {
+  accent-color: #ff2a2a;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.inline-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.num-sm {
+  width: 68px;
+  padding: 4px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.sel-compact {
+  width: auto;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+
+.mono-inp {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  padding: 5px 7px;
+}
+
+.stream-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #151517;
+  border: 1px solid #242428;
+}
+
+.stream-val {
+  font-size: 11px;
+  color: #a8a8b4;
+  font-family: Consolas, "Courier New", monospace;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cue-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin: 6px 0;
+}
+
+.cue-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 2px;
+  border-radius: 6px;
+  border: 1px solid #2b2b30;
+  background: #141418;
+  color: #7c7c86;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cue-pad.set {
+  border-color: #552323;
+  background: #251314;
+  color: #fff;
+}
+
+.cue-pad.set:hover {
+  background: #35191a;
+  border-color: #ff4545;
+}
+
+.cue-pad-t {
+  font-size: 9px;
+  font-weight: 500;
+  color: #b4b4be;
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.block-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #3a2323;
+  background: #201313;
+  color: #e4c6c6;
+  font-size: 11px;
+}
+
+.block-chip-x {
+  border: none;
+  background: transparent;
+  color: #ff7a7a;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hk-more {
+  margin-top: 8px;
+}
+
 @keyframes ytm-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
