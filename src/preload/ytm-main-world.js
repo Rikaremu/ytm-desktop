@@ -207,6 +207,73 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     let nonStopEnabled = true;
     let addToTopOfPlaylist = false;
     let eqConfig = { enabled: false, preamp: 0, bands: [0,0,0,0,0,0,0,0,0,0] };
+    let audioFxConfig = {
+      boostPercent: 100,
+      limiter: true,
+      reverbEnabled: false,
+      reverbRoom: 0.45,
+      reverbWet: 0.25,
+      deEsserEnabled: false,
+      deEsserAmount: 4,
+      compressorEnabled: false,
+      compressorStrength: 0.5,
+      stereoWidth: 1,
+      mono: false,
+      skipSilence: false,
+      skipSilenceThresholdDb: -48,
+      visualizer: false,
+    };
+    let addonPrefsConfig = {
+      captionsMode: "default",
+      videoQuality: "auto",
+    };
+
+    function reportStreamInfo(playerData) {
+      try {
+        if (!playerData || typeof playerData !== "object") return;
+        const vd = playerData.videoDetails || {};
+        const sd = playerData.streamingData || {};
+        const formats = Array.isArray(sd.adaptiveFormats)
+          ? sd.adaptiveFormats
+          : Array.isArray(sd.formats)
+            ? sd.formats
+            : [];
+        let best = null;
+        for (let i = 0; i < formats.length; i++) {
+          const f = formats[i];
+          if (!f || typeof f.mimeType !== "string" || f.mimeType.indexOf("audio/") !== 0) continue;
+          const br = Number(f.bitrate || f.averageBitrate) || 0;
+          const isOpus = f.mimeType.indexOf("opus") !== -1;
+          if (!best || (isOpus && !best._isOpus) || (isOpus === best._isOpus && br > best._br)) {
+            best = { f: f, _br: br, _isOpus: isOpus };
+          }
+        }
+        if (!best) return;
+        const fmt = best.f;
+        const codecMatch = /codecs="([^"]+)"/i.exec(fmt.mimeType || "");
+        const rawCodec = codecMatch ? codecMatch[1] : (fmt.mimeType || "").split(";")[0];
+        const audioCfg = playerData.playerConfig && playerData.playerConfig.audioConfig;
+        const loudness = audioCfg && Number.isFinite(Number(audioCfg.loudnessDb))
+          ? Number(audioCfg.loudnessDb)
+          : null;
+        window.postMessage(
+          {
+            source: "ytm-desktop-main",
+            nonce: NONCE,
+            type: "STREAM_INFO",
+            info: {
+              videoId: typeof vd.videoId === "string" ? vd.videoId : "",
+              itag: Number(fmt.itag) || 0,
+              codec: rawCodec,
+              bitrateKbps: Math.round((Number(fmt.bitrate || fmt.averageBitrate) || 0) / 1000),
+              sampleRate: Number(fmt.audioSampleRate) || 0,
+              loudnessDb: loudness,
+            },
+          },
+          window.location.origin
+        );
+      } catch (_) {}
+    }
 
     function pruneAds(obj) {
       if (!adblockEnabled || !obj || typeof obj !== "object") return obj;
@@ -379,6 +446,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
               });
               const retryData = await retryRes.clone().json();
               if (retryData && retryData.playabilityStatus && retryData.playabilityStatus.status === "OK") {
+                reportStreamInfo(retryData);
                 pruneAds(retryData);
                 const outHeaders = new Headers(retryRes.headers);
                 outHeaders.delete("content-length");
@@ -389,6 +457,10 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
                 });
               }
             } catch (_) {}
+          }
+
+          if (isPlayerCall && data && data.streamingData) {
+            reportStreamInfo(data);
           }
 
           let queueMerged = false;
@@ -472,8 +544,53 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           "opacity:1 !important;cursor:pointer;}" +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .title," +
           "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] .left-items{" +
-          "opacity:1 !important;pointer-events:auto !important;cursor:pointer;}";
+          "opacity:1 !important;pointer-events:auto !important;cursor:pointer;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] yt-img-shadow{" +
+          "opacity:1 !important;filter:none !important;position:relative;overflow:hidden;border-radius:4px;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] yt-img-shadow img," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer img{" +
+          "opacity:1 !important;filter:none !important;visibility:visible !important;display:block !important;object-fit:cover !important;width:100% !important;height:100% !important;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-item-thumbnail-overlay-renderer yt-icon," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-item-thumbnail-overlay-renderer .icon," +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-play-button-renderer{" +
+          "opacity:0 !important;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable] ytmusic-thumbnail-renderer::after{" +
+          "content:'\\25B6';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;" +
+          "background:rgba(0,0,0,0.48);color:#fff;font-size:14px;opacity:0;transition:opacity 0.14s ease;pointer-events:none;}" +
+          "ytmusic-responsive-list-item-renderer[" + NM_ATTR + "][unplayable]:hover ytmusic-thumbnail-renderer::after{" +
+          "opacity:1;}";
         document.head.appendChild(st);
+      }
+
+      function repairRowThumbnail(row, vid) {
+        try {
+          var expected = "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg";
+          var imgs = row.querySelectorAll("ytmusic-thumbnail-renderer img, yt-img-shadow img, img#img");
+          for (var i = 0; i < imgs.length; i++) {
+            var img = imgs[i];
+            var cur = (img.getAttribute("src") || "").trim();
+            var bad =
+              !cur ||
+              cur.indexOf("data:image/gif") === 0 ||
+              cur.indexOf("no_thumbnail") !== -1 ||
+              cur.indexOf("unavailable") !== -1;
+            if (bad && cur !== expected) {
+              img.setAttribute("src", expected);
+              img.removeAttribute("hidden");
+            }
+            if (img.parentElement && img.parentElement.hasAttribute("empty")) {
+              img.parentElement.removeAttribute("empty");
+            }
+          }
+          var overlays = row.querySelectorAll("ytmusic-item-thumbnail-overlay-renderer, yt-icon");
+          for (var j = 0; j < overlays.length; j++) {
+            var ov = overlays[j];
+            if (ov.tagName === "YT-ICON" && ov.closest && ov.closest("ytmusic-item-thumbnail-overlay-renderer")) {
+              ov.style.display = "none";
+            }
+          }
+        } catch (_) {}
       }
 
       function stampRows() {
@@ -492,6 +609,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           if (vid && NM_VID.test(vid)) {
             if (row.getAttribute(NM_ATTR) !== vid) row.setAttribute(NM_ATTR, vid);
             if (!row.hasAttribute("title")) row.setAttribute("title", NM_TITLE);
+            repairRowThumbnail(row, vid);
           } else if (row.hasAttribute(NM_ATTR)) {
             row.removeAttribute(NM_ATTR);
             if (row.getAttribute("title") === NM_TITLE) row.removeAttribute("title");
@@ -570,13 +688,53 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       setInterval(stampRows, 1000);
     })();
 
-    // 4. Strict opt-in, DRM/EME-aware 10-band Web Audio Equalizer
+    // 4. Strict opt-in, DRM/EME-aware 10-band Web Audio Equalizer + Audio FX Rack
     let audioCtx = null;
     let preampNode = null;
     let bandNodes = [];
+    let deEsserNode = null;
+    let matrixLL = null;
+    let matrixLR = null;
+    let matrixRL = null;
+    let matrixRR = null;
+    let reverbDryNode = null;
+    let reverbWetNode = null;
+    let reverbConvolver = null;
+    let reverbRoomBucket = -1;
+    let compressorNode = null;
+    let boostGainNode = null;
+    let limiterNode = null;
+    let analyserNode = null;
     let attachedVideo = null;
     let sawEncrypted = false;
     let emeFlagged = false;
+    let silenceSinceMs = 0;
+    let lastSilenceSkipMs = 0;
+    let silenceBuf = null;
+    let visCanvas = null;
+    let visCtx = null;
+    let visFreqBuf = null;
+    let visRafId = 0;
+
+    function hasActiveAudioFxMain(fx) {
+      if (!fx || typeof fx !== "object") return false;
+      const boost = Number(fx.boostPercent);
+      const width = Number(fx.stereoWidth);
+      return Boolean(
+        (Number.isFinite(boost) && boost > 100.5) ||
+          fx.reverbEnabled ||
+          fx.deEsserEnabled ||
+          fx.compressorEnabled ||
+          fx.mono ||
+          (Number.isFinite(width) && Math.abs(width - 1) > 0.02) ||
+          fx.skipSilence ||
+          fx.visualizer
+      );
+    }
+
+    function needsWebAudio() {
+      return Boolean((eqConfig && eqConfig.enabled) || hasActiveAudioFxMain(audioFxConfig));
+    }
 
     function reportEme(active) {
       if (emeFlagged === active) return;
@@ -600,18 +758,176 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       return Number.isFinite(n) ? Math.max(-12, Math.min(12, n)) : 0;
     }
 
+    function clampRange(v, lo, hi, fallback) {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+    }
+
+    function buildReverbImpulse(ctx, roomSize) {
+      const sr = ctx.sampleRate || 48000;
+      const dur = 0.35 + clampRange(roomSize, 0.1, 1, 0.45) * 2.6;
+      const len = Math.max(1024, Math.floor(sr * dur));
+      const buf = ctx.createBuffer(2, len, sr);
+      const decay = 1.6 + clampRange(roomSize, 0.1, 1, 0.45) * 2.4;
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, decay);
+          data[i] = (Math.random() * 2 - 1) * env * 0.5;
+        }
+      }
+      return buf;
+    }
+
+    function stopVisualizer() {
+      if (visRafId) {
+        cancelAnimationFrame(visRafId);
+        visRafId = 0;
+      }
+      if (visCanvas && visCanvas.parentNode) {
+        visCanvas.parentNode.removeChild(visCanvas);
+      }
+      visCanvas = null;
+      visCtx = null;
+    }
+
+    function syncVisualizer() {
+      const want = Boolean(audioFxConfig && audioFxConfig.visualizer && analyserNode);
+      if (!want) {
+        stopVisualizer();
+        return;
+      }
+      if (!visCanvas && document.body) {
+        visCanvas = document.createElement("canvas");
+        visCanvas.id = "ytm-desktop-visualizer";
+        visCanvas.style.position = "fixed";
+        visCanvas.style.left = "0";
+        visCanvas.style.right = "0";
+        visCanvas.style.bottom = "72px";
+        visCanvas.style.width = "100%";
+        visCanvas.style.height = "46px";
+        visCanvas.style.pointerEvents = "none";
+        visCanvas.style.zIndex = "4";
+        visCanvas.style.opacity = "0.75";
+        document.body.appendChild(visCanvas);
+        visCtx = visCanvas.getContext("2d");
+      }
+      if (!visRafId && visCanvas && visCtx) {
+        if (!visFreqBuf || visFreqBuf.length !== analyserNode.frequencyBinCount) {
+          visFreqBuf = new Uint8Array(analyserNode.frequencyBinCount);
+        }
+        const draw = () => {
+          visRafId = 0;
+          if (!visCanvas || !visCtx || !analyserNode || !(audioFxConfig && audioFxConfig.visualizer)) {
+            stopVisualizer();
+            return;
+          }
+          if (!document.hidden && attachedVideo && !attachedVideo.paused) {
+            const w = visCanvas.clientWidth || window.innerWidth || 800;
+            const h = 46;
+            if (visCanvas.width !== w || visCanvas.height !== h) {
+              visCanvas.width = w;
+              visCanvas.height = h;
+            }
+            analyserNode.getByteFrequencyData(visFreqBuf);
+            visCtx.clearRect(0, 0, w, h);
+            const bars = Math.min(48, visFreqBuf.length);
+            const gap = 3;
+            const barW = Math.max(2, (w - gap * (bars + 1)) / bars);
+            const grad = visCtx.createLinearGradient(0, h, 0, 0);
+            grad.addColorStop(0, "rgba(255, 68, 88, 0.35)");
+            grad.addColorStop(1, "rgba(255, 110, 128, 0.9)");
+            visCtx.fillStyle = grad;
+            for (let i = 0; i < bars; i++) {
+              const mag = visFreqBuf[i] / 255;
+              const bh = Math.max(2, mag * (h - 4));
+              const x = gap + i * (barW + gap);
+              visCtx.fillRect(x, h - bh, barW, bh);
+            }
+          }
+          visRafId = requestAnimationFrame(draw);
+        };
+        visRafId = requestAnimationFrame(draw);
+      }
+    }
+
     function applyEqParams() {
       if (!audioCtx || !preampNode || bandNodes.length !== EQ_FREQS.length) return;
-      const on = Boolean(eqConfig && eqConfig.enabled);
-      const preampDb = on ? clampDb(eqConfig.preamp) : 0;
+      const eqOn = Boolean(eqConfig && eqConfig.enabled);
+      const preampDb = eqOn ? clampDb(eqConfig.preamp) : 0;
       preampNode.gain.value = Math.pow(10, preampDb / 20);
       const bands = Array.isArray(eqConfig && eqConfig.bands) ? eqConfig.bands : [];
       for (let i = 0; i < bandNodes.length; i++) {
-        bandNodes[i].gain.value = on ? clampDb(bands[i] ?? 0) : 0;
+        bandNodes[i].gain.value = eqOn ? clampDb(bands[i] ?? 0) : 0;
       }
-      if (on && audioCtx.state === "suspended") {
+
+      const fx = audioFxConfig || {};
+      if (deEsserNode) {
+        deEsserNode.gain.value = fx.deEsserEnabled ? -clampRange(fx.deEsserAmount, 0, 12, 4) : 0;
+      }
+      if (matrixLL && matrixLR && matrixRL && matrixRR) {
+        const w = fx.mono ? 0 : clampRange(fx.stereoWidth, 0, 2, 1);
+        const same = (1 + w) / 2;
+        const cross = (1 - w) / 2;
+        matrixLL.gain.value = same;
+        matrixRR.gain.value = same;
+        matrixLR.gain.value = cross;
+        matrixRL.gain.value = cross;
+      }
+      if (reverbDryNode && reverbWetNode && reverbConvolver) {
+        if (fx.reverbEnabled) {
+          const wet = clampRange(fx.reverbWet, 0, 1, 0.25);
+          const room = clampRange(fx.reverbRoom, 0.1, 1, 0.45);
+          const bucket = Math.round(room * 20);
+          if (bucket !== reverbRoomBucket) {
+            reverbRoomBucket = bucket;
+            try {
+              reverbConvolver.buffer = buildReverbImpulse(audioCtx, room);
+            } catch (_) {}
+          }
+          reverbDryNode.gain.value = 1 - wet * 0.45;
+          reverbWetNode.gain.value = wet;
+        } else {
+          reverbDryNode.gain.value = 1;
+          reverbWetNode.gain.value = 0;
+        }
+      }
+      if (compressorNode) {
+        if (fx.compressorEnabled) {
+          const str = clampRange(fx.compressorStrength, 0, 1, 0.5);
+          compressorNode.threshold.value = -10 - str * 28;
+          compressorNode.knee.value = 18;
+          compressorNode.ratio.value = 2 + str * 10;
+          compressorNode.attack.value = 0.008;
+          compressorNode.release.value = 0.18;
+        } else {
+          compressorNode.threshold.value = 0;
+          compressorNode.knee.value = 0;
+          compressorNode.ratio.value = 1;
+        }
+      }
+      const boostPct = clampRange(fx.boostPercent, 100, 1000, 100);
+      if (boostGainNode) {
+        boostGainNode.gain.value = boostPct / 100;
+      }
+      if (limiterNode) {
+        if (fx.limiter !== false && boostPct > 100) {
+          limiterNode.threshold.value = -1;
+          limiterNode.knee.value = 2;
+          limiterNode.ratio.value = 20;
+          limiterNode.attack.value = 0.002;
+          limiterNode.release.value = 0.08;
+        } else {
+          limiterNode.threshold.value = 0;
+          limiterNode.knee.value = 0;
+          limiterNode.ratio.value = 1;
+        }
+      }
+
+      if (needsWebAudio() && audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
       }
+      syncVisualizer();
     }
 
     function checkEmeOnVideo(video) {
@@ -622,7 +938,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     }
 
     function ensureEqAttachedIfEnabled() {
-      if (!eqConfig || !eqConfig.enabled) return;
+      if (!needsWebAudio()) return;
       const video = getPrimaryVideo();
       if (!video) return;
 
@@ -668,6 +984,40 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           f.gain.value = 0;
           return f;
         });
+        deEsserNode = audioCtx.createBiquadFilter();
+        deEsserNode.type = "peaking";
+        deEsserNode.frequency.value = 6500;
+        deEsserNode.Q.value = 2.2;
+        deEsserNode.gain.value = 0;
+
+        // Stereo Width / Mono matrix
+        const splitter = audioCtx.createChannelSplitter(2);
+        const merger = audioCtx.createChannelMerger(2);
+        matrixLL = audioCtx.createGain();
+        matrixLR = audioCtx.createGain();
+        matrixRL = audioCtx.createGain();
+        matrixRR = audioCtx.createGain();
+        splitter.connect(matrixLL, 0);
+        splitter.connect(matrixRL, 0);
+        splitter.connect(matrixLR, 1);
+        splitter.connect(matrixRR, 1);
+        matrixLL.connect(merger, 0, 0);
+        matrixLR.connect(merger, 0, 0);
+        matrixRL.connect(merger, 0, 1);
+        matrixRR.connect(merger, 0, 1);
+
+        // Parallel Reverb (dry + convolver wet)
+        reverbDryNode = audioCtx.createGain();
+        reverbWetNode = audioCtx.createGain();
+        reverbConvolver = audioCtx.createConvolver();
+        reverbRoomBucket = -1;
+
+        compressorNode = audioCtx.createDynamicsCompressor();
+        boostGainNode = audioCtx.createGain();
+        limiterNode = audioCtx.createDynamicsCompressor();
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 128;
+        analyserNode.smoothingTimeConstant = 0.78;
 
         let prev = source;
         prev.connect(preampNode);
@@ -676,13 +1026,98 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           prev.connect(node);
           prev = node;
         }
-        prev.connect(audioCtx.destination);
+        prev.connect(deEsserNode);
+        deEsserNode.connect(splitter);
+        merger.connect(reverbDryNode);
+        merger.connect(reverbConvolver);
+        reverbConvolver.connect(reverbWetNode);
+        reverbDryNode.connect(compressorNode);
+        reverbWetNode.connect(compressorNode);
+        compressorNode.connect(boostGainNode);
+        boostGainNode.connect(limiterNode);
+        limiterNode.connect(analyserNode);
+        analyserNode.connect(audioCtx.destination);
 
         video.__ytmDesktopWebAudioBound = true;
         attachedVideo = video;
         sawEncrypted = Boolean(video.mediaKeys);
         applyEqParams();
         checkEmeOnVideo(video);
+      } catch (_) {}
+    }
+
+    // Skip Dead Silence (runs only when audioFxConfig.skipSilence is enabled and graph is attached)
+    setInterval(() => {
+      if (!audioFxConfig || !audioFxConfig.skipSilence || !analyserNode || !attachedVideo) {
+        silenceSinceMs = 0;
+        return;
+      }
+      if (attachedVideo.paused || !Number.isFinite(attachedVideo.duration) || attachedVideo.duration < 8) {
+        silenceSinceMs = 0;
+        return;
+      }
+      if (!silenceBuf || silenceBuf.length !== analyserNode.fftSize) {
+        silenceBuf = new Float32Array(analyserNode.fftSize);
+      }
+      analyserNode.getFloatTimeDomainData(silenceBuf);
+      let sum = 0;
+      for (let i = 0; i < silenceBuf.length; i++) {
+        sum += silenceBuf[i] * silenceBuf[i];
+      }
+      const rms = Math.sqrt(sum / silenceBuf.length);
+      const db = rms > 1e-6 ? 20 * Math.log10(rms) : -120;
+      const thresh = clampRange(audioFxConfig.skipSilenceThresholdDb, -70, -20, -48);
+      const tNow = Date.now();
+      if (db < thresh) {
+        if (!silenceSinceMs) silenceSinceMs = tNow;
+        if (tNow - silenceSinceMs >= 1300 && tNow - lastSilenceSkipMs >= 350) {
+          const nextTime = Math.min(attachedVideo.duration - 0.5, attachedVideo.currentTime + 0.5);
+          if (nextTime > attachedVideo.currentTime + 0.1) {
+            attachedVideo.currentTime = nextTime;
+            lastSilenceSkipMs = tNow;
+          }
+        }
+      } else {
+        silenceSinceMs = 0;
+      }
+    }, 140);
+
+    // Captions Selector & Video Quality Lock
+    let lastAppliedPrefsSig = "";
+    function applyPlayerAddonPrefs() {
+      const capMode = (addonPrefsConfig && addonPrefsConfig.captionsMode) || "default";
+      const qual = (addonPrefsConfig && addonPrefsConfig.videoQuality) || "auto";
+      if (capMode === "default" && qual === "auto") return;
+      const player = document.getElementById("movie_player");
+      if (!player) return;
+      let vid = "";
+      try {
+        const vd = typeof player.getVideoData === "function" ? player.getVideoData() : null;
+        vid = (vd && vd.video_id) || "";
+      } catch (_) {}
+      const sig = vid + "|" + capMode + "|" + qual;
+      if (sig === lastAppliedPrefsSig) return;
+      lastAppliedPrefsSig = sig;
+      try {
+        if (capMode === "off") {
+          if (typeof player.unloadModule === "function") player.unloadModule("captions");
+          if (typeof player.setOption === "function") player.setOption("captions", "track", {});
+        } else if (capMode !== "default") {
+          if (typeof player.loadModule === "function") player.loadModule("captions");
+          if (typeof player.setOption === "function") {
+            player.setOption("captions", "track", { languageCode: capMode });
+          }
+        }
+      } catch (_) {}
+      try {
+        if (qual !== "auto") {
+          if (typeof player.setPlaybackQualityRange === "function") {
+            player.setPlaybackQualityRange(qual, qual);
+          }
+          if (typeof player.setPlaybackQuality === "function") {
+            player.setPlaybackQuality(qual);
+          }
+        }
       } catch (_) {}
     }
 
@@ -696,16 +1131,24 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         if (typeof msg.addToTopOfPlaylist === "boolean") addToTopOfPlaylist = msg.addToTopOfPlaylist;
         if (msg.eq && typeof msg.eq === "object") {
           eqConfig = msg.eq;
-          if (eqConfig.enabled) {
-            ensureEqAttachedIfEnabled();
-          } else {
-            applyEqParams();
-          }
+        }
+        if (msg.audioFx && typeof msg.audioFx === "object") {
+          audioFxConfig = Object.assign({}, audioFxConfig, msg.audioFx);
+        }
+        if (msg.addonPrefs && typeof msg.addonPrefs === "object") {
+          addonPrefsConfig = Object.assign({}, addonPrefsConfig, msg.addonPrefs);
+          lastAppliedPrefsSig = "";
+          applyPlayerAddonPrefs();
+        }
+        if (needsWebAudio()) {
+          ensureEqAttachedIfEnabled();
+        } else {
+          applyEqParams();
         }
       }
     });
 
-    // Keep EQ/EME synced even when YTM mounts or replaces the <video> element
+    // Keep EQ/FX/EME/Prefs synced even when YTM mounts or replaces the <video> element
     setInterval(() => {
       const pv = getPrimaryVideo();
       if (attachedVideo && (!document.contains(attachedVideo) || (pv && pv !== attachedVideo))) {
@@ -713,11 +1156,12 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         sawEncrypted = false;
         reportEme(false);
       }
-      if (eqConfig && eqConfig.enabled && !attachedVideo) {
+      if (needsWebAudio() && !attachedVideo) {
         ensureEqAttachedIfEnabled();
       } else if (attachedVideo) {
         checkEmeOnVideo(attachedVideo);
       }
+      applyPlayerAddonPrefs();
     }, 1500);
 
     // YouTube NonStop preventive layer: refresh YouTube's internal idle timestamp (_lact)
