@@ -361,6 +361,10 @@ function registerIpcHandlers(ytmSession) {
     if (!isTrustedUiSender(ev) || !bridgeManager) return null;
     return bridgeManager.reset();
   });
+  ipcMain.handle(IPC.TUNNEL_RETRY, (ev) => {
+    if (!isTrustedUiSender(ev) || !bridgeManager) return false;
+    return bridgeManager.retryTunnelIfNeeded();
+  });
   ipcMain.handle(IPC.EQ_EME_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
     return { ...emeState };

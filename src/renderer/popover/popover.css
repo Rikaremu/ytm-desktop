@@ -359,6 +359,10 @@ html, body {
   margin-bottom: 6px;
 }
 
+.info-title-inline {
+  margin-bottom: 0;
+}
+
 .bar-bg {
   height: 6px;
   border-radius: 999px;

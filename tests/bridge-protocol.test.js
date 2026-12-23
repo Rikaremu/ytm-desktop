@@ -414,7 +414,7 @@ test("bridge retries TUNNEL_ON automatically after an offline boot failure and o
         if (buf.length < 4 + len) break;
         const msg = JSON.parse(buf.subarray(4, 4 + len).toString("utf8"));
         buf = buf.subarray(4 + len);
-        if (msg.type === "TUNNEL_ON") {
+        if (msg.type === "TUNNEL_ON" || msg.type === "TUNNEL_RETRY") {
           tunnelOnCount += 1;
           writeMsg({ type: "OK" });
         } else if (msg.type === "PING") {

@@ -404,8 +404,10 @@ function createBridgeManager({
     }
     if (status.tunnelUrl) return false;
     status.error = null;
+    status.tunnelError = null;
+    status.tunnelStatus = "starting";
     emitStatus();
-    send({ type: "TUNNEL_ON" });
+    send({ type: "TUNNEL_RETRY" });
     startTunnelPoll();
     return true;
   }

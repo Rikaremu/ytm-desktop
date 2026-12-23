@@ -138,6 +138,7 @@ const cfProgressLabel = document.getElementById("cf-progress-label");
 const cfBarFill = document.getElementById("cf-bar-fill");
 const tunnelPendingBox = document.getElementById("tunnel-pending-box");
 const tunnelPendingLabel = document.getElementById("tunnel-pending-label");
+const btnRetryTunnel = document.getElementById("btn-retry-tunnel");
 const tunnelBox = document.getElementById("tunnel-box");
 const tunnelLabel = document.getElementById("tunnel-label");
 const tunnelUrlInput = document.getElementById("tunnel-url");
@@ -504,6 +505,8 @@ function renderBridge() {
   const showPending = (listenOn || bridgeTunnelActive) && !showTunnel && !cfVisible;
   tunnelPendingBox.classList.toggle("hidden", !showPending);
   if (showPending) {
+    const hasErr = Boolean(rpcOn && (bridgeStatus.tunnelStatus === "error" || bridgeStatus.tunnelError || bridgeStatus.error));
+    if (btnRetryTunnel) btnRetryTunnel.classList.toggle("hidden", !hasErr);
     if (!rpcOn) {
       tunnelPendingLabel.textContent = "Enable Discord Rich Presence to activate the tunnel";
     } else if (bridgeStatus.tunnelError || bridgeStatus.error) {
@@ -511,6 +514,8 @@ function renderBridge() {
     } else {
       tunnelPendingLabel.textContent = "Starting Cloudflare Quick Tunnel…";
     }
+  } else if (btnRetryTunnel) {
+    btnRetryTunnel.classList.add("hidden");
   }
 }
 
@@ -687,6 +692,16 @@ btnCopyTunnel.addEventListener("click", async () => {
   btnCopyTunnel.textContent = "Copied!";
   setTimeout(() => { btnCopyTunnel.textContent = "Copy"; }, 1400);
 });
+if (btnRetryTunnel) {
+  btnRetryTunnel.addEventListener("click", async () => {
+    btnRetryTunnel.disabled = true;
+    try {
+      await window.popoverApi.retryTunnel();
+    } finally {
+      setTimeout(() => { btnRetryTunnel.disabled = false; }, 1000);
+    }
+  });
+}
 
 chkAdblock.addEventListener("change", () => savePatch({ adblock: chkAdblock.checked }));
 chkSb.addEventListener("change", () => savePatch({ sponsorBlock: chkSb.checked }));

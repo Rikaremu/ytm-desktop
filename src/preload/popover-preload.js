@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
   updateSettings: (patch) => ipcRenderer.invoke(IPC.SETTINGS_UPDATE, patch),
   getBridgeStatus: () => ipcRenderer.invoke(IPC.BRIDGE_STATUS_GET),
   resetBridge: () => ipcRenderer.invoke(IPC.BRIDGE_RESET),
+  retryTunnel: () => ipcRenderer.invoke(IPC.TUNNEL_RETRY),
   getEmeStatus: () => ipcRenderer.invoke(IPC.EQ_EME_GET),
   disableEqAndReload: () => ipcRenderer.invoke(IPC.EQ_DISABLE_RELOAD),
   resetLogin: () => ipcRenderer.invoke(IPC.RESET_LOGIN),

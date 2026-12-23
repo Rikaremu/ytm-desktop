@@ -1,6 +1,9 @@
 # YTM Desktop by Rika Changelog
 
-## Date: 2026-12-23 (v1.3.1 — HTTP/2 Tunnel Transport for Strict ISPs/CGNAT, Settings Search & Grouped Layout, Mini-Player Drag-Scrub & Idle CPU Optimizations)
+## Date: 2026-12-23 (v1.3.1 — ytm-rpc v1.4.2 Bridge with HTTP/2 Tunnels & 429 Protection, Settings Search & Grouped Layout, Mini-Player Drag-Scrub & Idle CPU Optimizations)
+
+### Bundled Companion Bridge (`ytm-rpc` v1.4.2)
+- **Cloudflare HTTP/2 Transport, Strict Registration & CGNAT 429 Cooldown:** Upgraded the bundled `ytm_bridge.exe` onedir runtime to `ytm-rpc` v1.4.2 (`--protocol http2` over TCP 443 + `TUNNEL_TRANSPORT_PROTOCOL=http2` env fallback, non-blocking registration wait that never publishes a dead `ENOTFOUND` URL, 90s Quick Tunnel 429 cooldown, and an inline **Retry** button on the Listen Along error banner).
 
 ### Fixed
 - **Cloudflare Quick Tunnel Reliability Behind Strict ISPs / CGNAT (HTTP/2 Transport):** Passed `TUNNEL_TRANSPORT_PROTOCOL=http2` to the bundled bridge environment so `cloudflared.exe` connects over standard outbound TCP 443 (HTTPS) instead of UDP 7844 (QUIC), which is frequently dropped by CGNAT / residential ISPs.
