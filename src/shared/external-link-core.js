@@ -102,6 +102,7 @@ function extractOgMetadataFromHtml(html, provider) {
   };
   let title = readMeta("og:title");
   const desc = readMeta("og:description");
+  const image = readMeta("og:image");
   let artist = "";
 
   if (!title) {
@@ -140,7 +141,12 @@ function extractOgMetadataFromHtml(html, provider) {
     }
   }
 
-  return { title: title.slice(0, 140), artist: artist.slice(0, 80) };
+  if (!artist && desc && !provider) {
+    const m = desc.match(/^([^·•|]+)/);
+    if (m) artist = m[1].trim();
+  }
+
+  return { title: title.slice(0, 140), artist: artist.slice(0, 80), image: image.slice(0, 512) };
 }
 
 module.exports = {

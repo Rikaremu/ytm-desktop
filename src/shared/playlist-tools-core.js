@@ -63,7 +63,8 @@ function fisherYatesShuffle(items, rng = Math.random) {
 
 // Identifies duplicate playlist rows by videoId (preferred) or normalized title+artist
 function findPlaylistDuplicates(items) {
-  const seen = new Map();
+  const seenVid = new Set();
+  const seenTa = new Set();
   const duplicateIndices = new Set();
   if (!Array.isArray(items)) return { duplicateIndices, duplicateCount: 0 };
 
@@ -73,13 +74,16 @@ function findPlaylistDuplicates(items) {
     const vid = typeof it.videoId === "string" && /^[a-zA-Z0-9_-]{11}$/.test(it.videoId) ? it.videoId : "";
     const normTitle = String(it.title || "").trim().toLowerCase();
     const normArtist = String(it.artist || "").trim().toLowerCase();
-    const key = vid ? `vid:${vid}` : normTitle ? `ta:${normTitle}::${normArtist}` : "";
-    if (!key) continue;
-    if (seen.has(key)) {
+    const taKey = normTitle ? `${normTitle}::${normArtist}` : "";
+    if (!vid && !taKey) continue;
+
+    const dupByVid = Boolean(vid && seenVid.has(vid));
+    const dupByTa = Boolean(taKey && seenTa.has(taKey));
+    if (dupByVid || dupByTa) {
       duplicateIndices.add(i);
-    } else {
-      seen.set(key, i);
     }
+    if (vid) seenVid.add(vid);
+    if (taKey) seenTa.add(taKey);
   }
   return { duplicateIndices, duplicateCount: duplicateIndices.size };
 }

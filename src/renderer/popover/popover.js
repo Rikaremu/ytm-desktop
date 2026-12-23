@@ -777,15 +777,15 @@ function renderSettings() {
   rngFxBoost.value = String(fx.boostPercent || 100);
   if (document.activeElement !== inpFxBoost) inpFxBoost.value = String(fx.boostPercent || 100);
   chkFxLimiter.checked = fx.limiter !== false;
-  chkFxReverb.checked = Boolean(fx.reverbEnabled);
+  chkFxReverb.checked = Boolean(fx.reverb);
   rngFxReverbRoom.value = String(fx.reverbRoom ?? 0.45);
   lblFxReverbRoom.textContent = `${Math.round((fx.reverbRoom ?? 0.45) * 100)}%`;
-  rngFxReverbWet.value = String(fx.reverbWet ?? 0.25);
-  lblFxReverbWet.textContent = `${Math.round((fx.reverbWet ?? 0.25) * 100)}%`;
-  chkFxDeEsser.checked = Boolean(fx.deEsserEnabled);
-  rngFxDeEsserAmt.value = String(fx.deEsserAmount ?? 4);
-  lblFxDeEsserAmt.textContent = `-${fx.deEsserAmount ?? 4} dB`;
-  chkFxComp.checked = Boolean(fx.compressorEnabled);
+  rngFxReverbWet.value = String(fx.reverbWet ?? 0.28);
+  lblFxReverbWet.textContent = `${Math.round((fx.reverbWet ?? 0.28) * 100)}%`;
+  chkFxDeEsser.checked = Boolean(fx.deEsser);
+  rngFxDeEsserAmt.value = String(fx.deEsserAmount ?? 6);
+  lblFxDeEsserAmt.textContent = `-${fx.deEsserAmount ?? 6} dB`;
+  chkFxComp.checked = Boolean(fx.compressor);
   rngFxCompStr.value = String(fx.compressorStrength ?? 0.5);
   lblFxCompStr.textContent = `${Math.round((fx.compressorStrength ?? 0.5) * 100)}%`;
   rngFxWidth.value = String(fx.stereoWidth ?? 1);
@@ -1130,7 +1130,7 @@ function updateAudioFxField(patch, immediate = true) {
 selFxPreset.addEventListener("change", () => {
   const key = selFxPreset.value;
   if (AUDIO_FX_PRESETS[key]) {
-    savePatch({ audioFx: { ...DEFAULT_AUDIO_FX, ...AUDIO_FX_PRESETS[key].values, preset: key } });
+    savePatch({ audioFx: { ...DEFAULT_AUDIO_FX, ...AUDIO_FX_PRESETS[key].fx, preset: key } });
   }
 });
 btnFxReset.addEventListener("click", () => savePatch({ audioFx: { ...DEFAULT_AUDIO_FX } }));
@@ -1147,7 +1147,7 @@ inpFxBoost.addEventListener("change", () => {
   updateAudioFxField({ boostPercent: v }, true);
 });
 chkFxLimiter.addEventListener("change", () => updateAudioFxField({ limiter: chkFxLimiter.checked }, true));
-chkFxReverb.addEventListener("change", () => updateAudioFxField({ reverbEnabled: chkFxReverb.checked }, true));
+chkFxReverb.addEventListener("change", () => updateAudioFxField({ reverb: chkFxReverb.checked }, true));
 rngFxReverbRoom.addEventListener("input", () => {
   const v = Number(rngFxReverbRoom.value);
   lblFxReverbRoom.textContent = `${Math.round(v * 100)}%`;
@@ -1160,14 +1160,14 @@ rngFxReverbWet.addEventListener("input", () => {
   updateAudioFxField({ reverbWet: v }, false);
 });
 rngFxReverbWet.addEventListener("change", () => updateAudioFxField({ reverbWet: Number(rngFxReverbWet.value) }, true));
-chkFxDeEsser.addEventListener("change", () => updateAudioFxField({ deEsserEnabled: chkFxDeEsser.checked }, true));
+chkFxDeEsser.addEventListener("change", () => updateAudioFxField({ deEsser: chkFxDeEsser.checked }, true));
 rngFxDeEsserAmt.addEventListener("input", () => {
   const v = Number(rngFxDeEsserAmt.value);
   lblFxDeEsserAmt.textContent = `-${v} dB`;
   updateAudioFxField({ deEsserAmount: v }, false);
 });
 rngFxDeEsserAmt.addEventListener("change", () => updateAudioFxField({ deEsserAmount: Number(rngFxDeEsserAmt.value) }, true));
-chkFxComp.addEventListener("change", () => updateAudioFxField({ compressorEnabled: chkFxComp.checked }, true));
+chkFxComp.addEventListener("change", () => updateAudioFxField({ compressor: chkFxComp.checked }, true));
 rngFxCompStr.addEventListener("input", () => {
   const v = Number(rngFxCompStr.value);
   lblFxCompStr.textContent = `${Math.round(v * 100)}%`;

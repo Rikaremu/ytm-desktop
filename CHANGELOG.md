@@ -1,5 +1,27 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-23 (v1.3.2 — Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
+
+### Fixed
+- **Non-Music Playlist Thumbnails (`(!)` Placeholder Fix):** Replaced YouTube Music's `(!)` error placeholder on non-music playlist rows with their real `i.ytimg.com` YouTube thumbnail and a subtle dark hover play badge (`▶`).
+- **Listen Along "Warming Up Link…" DNS Propagation Check:** Polls Cloudflare DoH (`cloudflare-dns.com/dns-query`) until newly minted `*.trycloudflare.com` quick tunnels resolve before revealing the clickable link, preventing premature `"Server not found"` (`NXDOMAIN`) caching for friends.
+- **Custom CSS Template Save/Capture Handler:** Fixed two internal settings update calls in the Custom CSS template import and capture handlers.
+
+### Added
+- **Volume Booster (100%–1000%) & Expanded Audio FX Rack:** Added opt-in DRM-aware Web Audio DSP effects under the Equalizer tab — Volume Booster with Soft Limiter, procedural Hall/Concert Reverb (room size & wet mix), 6.5 kHz vocal De-esser, Dynamics Compressor, Stereo Width / Mono downmix, Skip Dead Silence, Real-Time Audio Visualizer bars above the player bar, and built-in FX presets.
+- **0–9 Hot-Cue Sampler & Pitch Pads:** Toggleable per-track hot cues (`Shift+0–9` saves current timestamp & speed/pitch; press `0–9` while listening to jump/trigger live, plus a 0–9 pad grid in Settings).
+- **Precision A–B Section Loop (`mm:ss.mmm`) & Manual Timestamp Inputs:** Upgraded A–B section looping to millisecond precision with manual `A` / `B` timestamp inputs alongside `Set A` / `Set B` / `Clear`.
+- **Custom Playback Speed (`0.0625×`–`16×`) & Custom Sleep Timer:** Added a manual speed input beyond the slider range, plus custom sleep timer minutes (`1–480m`), **After N tracks** (`1–20`), optional smooth **Fade out**, and **Pause** vs. **Quit app** actions.
+- **True Fisher–Yates Playlist Shuffler, Duplicate Detector, Discovery Shuffle & Album Like All:** Upgraded the Playlist Tools bar with **🔀 True Shuffle** (unbiased Fisher–Yates full queue), **✨ Discover** (seed-based fresh track recommendations), a **`N dupes`** duplicate-filter chip, and **♡ Like All** on playlists and albums.
+- **Cross-Platform Link Lookup (Spotify, SoundCloud, Apple Music, Bandcamp):** Paste links from Spotify, SoundCloud, Apple Music, or Bandcamp into YTM's search bar (or Settings URL box) to fetch public metadata via oEmbed / Open Graph and get an instant **`▶ Play Match in YTM`** card.
+- **Dedicated Per-Addon Configuration Panels:** Added expandable settings under Adblocker (cache status + **Refresh Now**), SponsorBlock (auto-skip vs. manual prompt + Undo toast toggle), Return YouTube Dislike (`Compact` / `Exact` / `Like Ratio %` + mini ratio bar), plus **Captions Selector** (`Default` / `Always Off` / language) and **Video Quality Lock** (`Auto` / `144p`–`1080p`).
+- **Artist / Track Blocklist ("Trash Bin"):** Permanently auto-skip blocked artists (including collaborations), track titles, or video IDs, with a 1-click **Block Current Artist** button.
+- **Lyrics Romanization (JP/KR):** Added a **`Rom`** toggle in the Lyrics drawer header rendering Hepburn romaji / Revised Romanization sub-lines below Japanese Kana and Korean Hangul synced & plain lyrics.
+- **Audio Stream Info ("Stats for Nerds" Lite):** Live codec, bitrate, sample rate, and loudness readout inside Settings → Playback.
+- **Song-Only / Hide Video & Clean UI Toggles:** Added optional visual toggles under Settings → Themes — Song-Only / Hide Video, Ambient Glow Mode, Translucent Blur Navbar, Compact Icon Sidebar, Hide Podcasts, Low-Power Performance Mode, and Unobtrusive Player Bar.
+- **Resume Last Track, Lock-Screen Auto-Pause, Fullscreen Focus (`F11`) & Expanded Global Hotkeys:** Added Resume Last Track & Timestamp on launch, Auto-Pause on Windows Lock Screen (`Win+L`), `F11` Fullscreen Focus Mode, and 11 additional optional global shortcuts (Volume Up/Down, Mute, Like/Dislike, Seek ±10s, Mini-Player, Lyrics, A–B Set A/B).
+- **Settings Backup/Restore & Pear Desktop Migration:** Export/import full app settings JSON (automatically stripping passwords and API tokens) and safely migrate toggles from Pear Desktop (`th-ch/youtube-music`) `config.json`.
+
 ## Date: 2026-12-23 (v1.3.1 — ytm-rpc v1.4.2 Bridge with HTTP/2 Tunnels & 429 Protection, Settings Search & Grouped Layout, Mini-Player Drag-Scrub & Idle CPU Optimizations)
 
 ### Bundled Companion Bridge (`ytm-rpc` v1.4.2)

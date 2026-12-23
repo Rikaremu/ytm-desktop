@@ -1,6 +1,7 @@
 "use strict";
 
 const DEFAULT_AUDIO_FX = Object.freeze({
+  preset: "off",
   boostPercent: 100, // 100..1000 (100 = unity / off)
   limiter: true,     // soft brickwall safety when boosting > 100%
   reverb: false,
@@ -50,7 +51,12 @@ function clampNum(v, min, max, fallback, decimals = 2) {
 
 function normalizeAudioFx(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
+  const preset =
+    typeof src.preset === "string" && (src.preset === "custom" || Object.prototype.hasOwnProperty.call(AUDIO_FX_PRESETS, src.preset))
+      ? src.preset
+      : DEFAULT_AUDIO_FX.preset;
   return {
+    preset,
     boostPercent: clampNum(src.boostPercent, 100, 1000, DEFAULT_AUDIO_FX.boostPercent, 0),
     limiter: src.limiter === undefined ? DEFAULT_AUDIO_FX.limiter : Boolean(src.limiter),
     reverb: Boolean(src.reverb),

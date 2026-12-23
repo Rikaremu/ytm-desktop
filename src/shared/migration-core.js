@@ -125,6 +125,10 @@ function parsePearDesktopConfig(rawText) {
       patch.audioFx = { ...(patch.audioFx || {}), skipSilence: plugins["skip-silences"].enabled };
       imported.push("Skip Silence");
     }
+    if (plugins["audio-compressor"] && typeof plugins["audio-compressor"].enabled === "boolean") {
+      patch.audioFx = { ...(patch.audioFx || {}), compressor: plugins["audio-compressor"].enabled };
+      imported.push("Audio Compressor");
+    }
     if (plugins["performance-improvement"] && typeof plugins["performance-improvement"].enabled === "boolean") {
       patch.uiTweaks = { ...(patch.uiTweaks || {}), performanceMode: plugins["performance-improvement"].enabled };
       imported.push("Performance Mode");
@@ -145,7 +149,7 @@ function parsePearDesktopConfig(rawText) {
     if (imported.length === 0) {
       return { ok: false, error: "No recognizable Pear Desktop settings found in this file" };
     }
-    return { ok: true, patch, imported };
+    return { ok: true, patch, imported, importedKeys: imported };
   } catch (_) {
     return { ok: false, error: "Could not parse Pear Desktop config.json" };
   }

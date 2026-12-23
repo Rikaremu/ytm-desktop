@@ -327,7 +327,7 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
       });
       if (res && res.ok) {
         const html = (await res.text()).slice(0, 65_536);
-        const og = extractOgMetadataFromHtml(html);
+        const og = extractOgMetadataFromHtml(html, parsed.provider);
         if (og && og.title) {
           return {
             title: og.title,

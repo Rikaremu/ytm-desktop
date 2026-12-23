@@ -210,17 +210,17 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     let audioFxConfig = {
       boostPercent: 100,
       limiter: true,
-      reverbEnabled: false,
+      reverb: false,
       reverbRoom: 0.45,
-      reverbWet: 0.25,
-      deEsserEnabled: false,
-      deEsserAmount: 4,
-      compressorEnabled: false,
+      reverbWet: 0.28,
+      deEsser: false,
+      deEsserAmount: 6,
+      compressor: false,
       compressorStrength: 0.5,
       stereoWidth: 1,
       mono: false,
       skipSilence: false,
-      skipSilenceThresholdDb: -48,
+      skipSilenceThresholdDb: -50,
       visualizer: false,
     };
     let addonPrefsConfig = {
@@ -722,9 +722,9 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       const width = Number(fx.stereoWidth);
       return Boolean(
         (Number.isFinite(boost) && boost > 100.5) ||
-          fx.reverbEnabled ||
-          fx.deEsserEnabled ||
-          fx.compressorEnabled ||
+          fx.reverb ||
+          fx.deEsser ||
+          fx.compressor ||
           fx.mono ||
           (Number.isFinite(width) && Math.abs(width - 1) > 0.02) ||
           fx.skipSilence ||
@@ -863,7 +863,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
 
       const fx = audioFxConfig || {};
       if (deEsserNode) {
-        deEsserNode.gain.value = fx.deEsserEnabled ? -clampRange(fx.deEsserAmount, 0, 12, 4) : 0;
+        deEsserNode.gain.value = fx.deEsser ? -clampRange(fx.deEsserAmount, 0, 12, 6) : 0;
       }
       if (matrixLL && matrixLR && matrixRL && matrixRR) {
         const w = fx.mono ? 0 : clampRange(fx.stereoWidth, 0, 2, 1);
@@ -875,8 +875,8 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         matrixRL.gain.value = cross;
       }
       if (reverbDryNode && reverbWetNode && reverbConvolver) {
-        if (fx.reverbEnabled) {
-          const wet = clampRange(fx.reverbWet, 0, 1, 0.25);
+        if (fx.reverb) {
+          const wet = clampRange(fx.reverbWet, 0, 0.85, 0.28);
           const room = clampRange(fx.reverbRoom, 0.1, 1, 0.45);
           const bucket = Math.round(room * 20);
           if (bucket !== reverbRoomBucket) {
@@ -893,7 +893,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         }
       }
       if (compressorNode) {
-        if (fx.compressorEnabled) {
+        if (fx.compressor) {
           const str = clampRange(fx.compressorStrength, 0, 1, 0.5);
           compressorNode.threshold.value = -10 - str * 28;
           compressorNode.knee.value = 18;
