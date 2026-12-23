@@ -1,7 +1,13 @@
 "use strict";
 
-const { EQ_BANDS, EQ_PRESETS, THEME_PRESETS, SPONSORBLOCK_CATEGORIES, DEFAULT_HOTKEYS } =
-  window.popoverApi.constants;
+const {
+  EQ_BANDS,
+  EQ_PRESETS,
+  THEME_PRESETS,
+  BUILT_IN_CSS_TEMPLATES,
+  SPONSORBLOCK_CATEGORIES,
+  DEFAULT_HOTKEYS,
+} = window.popoverApi.constants;
 
 const SB_LABELS = {
   sponsor: "Sponsor",
@@ -117,6 +123,7 @@ const btnSpeedReset = document.getElementById("btn-speed-reset");
 const chkPitch = document.getElementById("chk-pitch");
 const chkSkipDisliked = document.getElementById("chk-skip-disliked");
 const chkNoAutoplay = document.getElementById("chk-no-autoplay");
+const chkAddTop = document.getElementById("chk-add-top");
 const selAudioOut = document.getElementById("sel-audio-out");
 const btnRefreshAudio = document.getElementById("btn-refresh-audio");
 const sleepStatusLbl = document.getElementById("sleep-status-lbl");
@@ -273,9 +280,18 @@ btnResetRpc.addEventListener("click", async () => {
 });
 
 const themeGrid = document.getElementById("theme-grid");
+const selCssTpl = document.getElementById("sel-css-tpl");
+const btnLoadCssTpl = document.getElementById("btn-load-css-tpl");
+const btnDelCssTpl = document.getElementById("btn-del-css-tpl");
+const inpCssTplName = document.getElementById("inp-css-tpl-name");
+const btnSaveCssTpl = document.getElementById("btn-save-css-tpl");
 const txtCss = document.getElementById("txt-css");
 const btnApplyCss = document.getElementById("btn-apply-css");
 const btnClearCss = document.getElementById("btn-clear-css");
+const btnExportCssTpl = document.getElementById("btn-export-css-tpl");
+const btnImportCssTpl = document.getElementById("btn-import-css-tpl");
+const cssTplMsg = document.getElementById("css-tpl-msg");
+let cssTplMsgTimer = null;
 
 function fmtHz(hz) {
   return hz >= 1000 ? `${hz / 1000}k` : `${hz}`;
@@ -494,6 +510,7 @@ function renderSettings() {
   chkPitch.checked = settings.preservesPitch !== false;
   chkSkipDisliked.checked = Boolean(settings.skipDisliked);
   chkNoAutoplay.checked = Boolean(settings.disableAutoplayOnLaunch);
+  chkAddTop.checked = Boolean(settings.addToTopOfPlaylist);
   renderAudioDevices();
 
   chkMiniLyrics.checked = settings.miniPlayerLyrics !== false;
@@ -561,6 +578,7 @@ function renderSettings() {
   if (document.activeElement !== txtCss) {
     txtCss.value = settings.customCss || "";
   }
+  renderCssTemplates();
 
   renderBridge();
 }
@@ -642,6 +660,7 @@ btnSpeedReset.addEventListener("click", () => savePatch({ playbackRate: 1 }));
 chkPitch.addEventListener("change", () => savePatch({ preservesPitch: chkPitch.checked }));
 chkSkipDisliked.addEventListener("change", () => savePatch({ skipDisliked: chkSkipDisliked.checked }));
 chkNoAutoplay.addEventListener("change", () => savePatch({ disableAutoplayOnLaunch: chkNoAutoplay.checked }));
+chkAddTop.addEventListener("change", () => savePatch({ addToTopOfPlaylist: chkAddTop.checked }));
 
 function renderAudioDevices() {
   const savedId = (settings && settings.audioOutputDeviceId) || "";
@@ -1037,6 +1056,156 @@ rngPreamp.addEventListener("change", () => {
 });
 btnEmeRecover.addEventListener("click", async () => {
   await window.popoverApi.disableEqAndReload();
+});
+
+function showCssTplStatus(msg) {
+  if (!cssTplMsg) return;
+  if (cssTplMsgTimer) {
+    clearTimeout(cssTplMsgTimer);
+    cssTplMsgTimer = null;
+  }
+  if (!msg) {
+    cssTplMsg.classList.add("hidden");
+    cssTplMsg.textContent = "";
+    return;
+  }
+  cssTplMsg.textContent = msg;
+  cssTplMsg.classList.remove("hidden");
+  cssTplMsgTimer = setTimeout(() => {
+    cssTplMsgTimer = null;
+    cssTplMsg.classList.add("hidden");
+  }, 2800);
+}
+
+function getAllCssTemplates() {
+  const saved = Array.isArray(settings && settings.cssTemplates) ? settings.cssTemplates : [];
+  const builtIns = Array.isArray(BUILT_IN_CSS_TEMPLATES) ? BUILT_IN_CSS_TEMPLATES : [];
+  return { saved, builtIns };
+}
+
+function updateCssTemplateButtons() {
+  const id = selCssTpl.value;
+  const isSaved = Boolean(id && !id.startsWith("builtin:"));
+  btnDelCssTpl.classList.toggle("hidden", !isSaved);
+}
+
+function renderCssTemplates(preferredId = null) {
+  if (!selCssTpl) return;
+  const prevId = preferredId !== null ? preferredId : selCssTpl.value;
+  const { saved, builtIns } = getAllCssTemplates();
+  selCssTpl.textContent = "";
+
+  if (saved.length > 0) {
+    const grpSaved = document.createElement("optgroup");
+    grpSaved.label = "Saved Templates";
+    for (const tpl of saved) {
+      const opt = document.createElement("option");
+      opt.value = tpl.id;
+      opt.textContent = tpl.name;
+      grpSaved.appendChild(opt);
+    }
+    selCssTpl.appendChild(grpSaved);
+  }
+
+  if (builtIns.length > 0) {
+    const grpBuiltIn = document.createElement("optgroup");
+    grpBuiltIn.label = "Built-in Starters (Load to Edit)";
+    for (const tpl of builtIns) {
+      const opt = document.createElement("option");
+      opt.value = tpl.id;
+      opt.textContent = tpl.name;
+      grpBuiltIn.appendChild(opt);
+    }
+    selCssTpl.appendChild(grpBuiltIn);
+  }
+
+  const hasPrev = Array.from(selCssTpl.options).some((o) => o.value === prevId);
+  if (hasPrev) {
+    selCssTpl.value = prevId;
+  } else if (selCssTpl.options.length > 0) {
+    selCssTpl.selectedIndex = 0;
+  }
+  updateCssTemplateButtons();
+}
+
+selCssTpl.addEventListener("change", updateCssTemplateButtons);
+
+btnLoadCssTpl.addEventListener("click", () => {
+  const id = selCssTpl.value;
+  const { saved, builtIns } = getAllCssTemplates();
+  const hit = saved.find((t) => t.id === id) || builtIns.find((t) => t.id === id);
+  if (!hit) return;
+  txtCss.value = hit.css;
+  if (hit.builtIn) {
+    inpCssTplName.value = hit.name.replace(/\s*\(Preset\)$/, " Custom").replace(/\s*\(Blank Accent\)$/, "");
+    showCssTplStatus(`Loaded starter "${hit.name}" — edit & click Apply CSS or Save.`);
+  } else {
+    inpCssTplName.value = hit.name;
+    savePatch({ customCss: hit.css });
+    showCssTplStatus(`Applied template "${hit.name}".`);
+  }
+});
+
+btnSaveCssTpl.addEventListener("click", async () => {
+  const name = inpCssTplName.value.trim();
+  const css = txtCss.value;
+  if (!name) {
+    showCssTplStatus("Enter a template name first.");
+    inpCssTplName.focus();
+    return;
+  }
+  if (!css.trim()) {
+    showCssTplStatus("Add some CSS before saving a template.");
+    txtCss.focus();
+    return;
+  }
+  const current = Array.isArray(settings && settings.cssTemplates) ? [...settings.cssTemplates] : [];
+  const idx = current.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+  let savedId = "";
+  if (idx >= 0) {
+    savedId = current[idx].id;
+    current[idx] = { ...current[idx], name, css, updatedAt: Date.now() };
+  } else {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "custom";
+    savedId = `tpl_${slug}_${Date.now().toString(36)}`;
+    current.push({ id: savedId, name, css, updatedAt: Date.now() });
+  }
+  await savePatch({ cssTemplates: current, customCss: css });
+  renderCssTemplates(savedId);
+  showCssTplStatus(`Saved & applied "${name}".`);
+});
+
+btnDelCssTpl.addEventListener("click", async () => {
+  const id = selCssTpl.value;
+  if (!id || id.startsWith("builtin:")) return;
+  const current = Array.isArray(settings && settings.cssTemplates) ? settings.cssTemplates : [];
+  const hit = current.find((t) => t.id === id);
+  const next = current.filter((t) => t.id !== id);
+  await savePatch({ cssTemplates: next });
+  renderCssTemplates("");
+  showCssTplStatus(hit ? `Deleted "${hit.name}".` : "Template deleted.");
+});
+
+btnExportCssTpl.addEventListener("click", async () => {
+  const res = await window.popoverApi.exportCssTemplates().catch(() => null);
+  if (!res || res.canceled) return;
+  if (res.ok) showCssTplStatus(`Exported ${res.count} template${res.count === 1 ? "" : "s"}.`);
+  else showCssTplStatus(res.error || "Export failed.");
+});
+
+btnImportCssTpl.addEventListener("click", async () => {
+  const res = await window.popoverApi.importCssTemplates().catch(() => null);
+  if (!res || res.canceled) return;
+  if (res.ok) {
+    if (res.settings) {
+      settings = res.settings;
+      renderSettings();
+    }
+    if (res.selectedId) renderCssTemplates(res.selectedId);
+    showCssTplStatus(`Imported ${res.imported} template${res.imported === 1 ? "" : "s"}.`);
+  } else {
+    showCssTplStatus(res.error || "Import failed.");
+  }
 });
 
 btnApplyCss.addEventListener("click", () => {

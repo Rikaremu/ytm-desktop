@@ -777,7 +777,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       renderDropdownItems([], { loading: true });
       let results = [];
       try {
-        const res = await searchYoutube(trimmed, 5);
+        const res = await searchYoutube(trimmed, 20);
         if (Array.isArray(res)) results = res;
       } catch (_) {}
       if (myToken !== dropdownToken) return;
@@ -879,7 +879,19 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
         flex-shrink: 0;
       }
       .toggle-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-      .list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 10px;
+        max-height: 295px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+      .list::-webkit-scrollbar { width: 6px; }
+      .list::-webkit-scrollbar-track { background: transparent; }
+      .list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+      .list::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
       .row {
         display: flex;
         align-items: center;
@@ -969,7 +981,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     heading.textContent = "More from YouTube";
     const subhead = document.createElement("span");
     subhead.className = "subhead";
-    subhead.textContent = "Niche & non-music uploads playable right here";
+    subhead.textContent = items.length > 5 ? `${items.length} videos · scroll for more` : `${items.length} videos`;
     topLeft.append(badge, heading, subhead);
 
     const toggleBtn = document.createElement("button");
@@ -986,7 +998,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     if (!shelfCollapsed) {
       const list = document.createElement("div");
       list.className = "list";
-      for (const item of items.slice(0, 5)) {
+      for (const item of items.slice(0, 20)) {
         const row = document.createElement("div");
         row.className = "row";
         row.setAttribute("role", "button");
@@ -1110,7 +1122,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     const myToken = ++pageSearchToken;
 
     Promise.resolve()
-      .then(() => searchYoutube(q, 5))
+      .then(() => searchYoutube(q, 20))
       .then((results) => {
         if (myToken !== pageSearchToken) return;
         if (window.location.pathname !== "/search") return;

@@ -488,6 +488,20 @@ html, body {
   line-height: 1.35;
 }
 
+.obs-hint {
+  font-size: 11px;
+  color: #a8a8b2;
+  background: #121215;
+  border: 1px solid #26262c;
+  border-radius: 6px;
+  padding: 6px 8px;
+  line-height: 1.4;
+}
+
+.obs-hint strong {
+  color: #efefef;
+}
+
 .hk-grid {
   display: grid;
   grid-template-columns: 78px 1fr;

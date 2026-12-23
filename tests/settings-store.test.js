@@ -98,6 +98,7 @@ test("pickYtmSettings strips sensitive bridge secrets and non-YTM fields", () =>
   const ytmOnly = pickYtmSettings(full);
   assert.deepEqual(Object.keys(ytmOnly).sort(), [
     "adblock",
+    "addToTopOfPlaylist",
     "audioOutputDeviceId",
     "disableAutoplayOnLaunch",
     "eq",

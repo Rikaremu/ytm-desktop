@@ -1,5 +1,7 @@
 "use strict";
 
+const { createProgressSmoother } = require("./progress-smoother");
+
 const DEFAULT_COMPANION_PORT = 28454;
 
 function clampCompanionPort(port) {
@@ -8,7 +10,7 @@ function clampCompanionPort(port) {
   return n;
 }
 
-function serializeNowPlaying(state, updatedAt = Date.now()) {
+function serializeNowPlaying(state, updatedAt = Date.now(), serverTime = Date.now()) {
   if (!state || state.type !== "STATE" || !state.title) {
     return {
       playing: false,
@@ -23,6 +25,7 @@ function serializeNowPlaying(state, updatedAt = Date.now()) {
       duration: 0,
       playbackRate: 1,
       updatedAt,
+      serverTime,
     };
   }
   return {
@@ -38,6 +41,7 @@ function serializeNowPlaying(state, updatedAt = Date.now()) {
     duration: Number(state.duration) || 0,
     playbackRate: Number(state.playbackRate) || 1,
     updatedAt,
+    serverTime,
   };
 }
 
@@ -67,7 +71,7 @@ function buildOverlayHtml() {
   .title { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { font-size: 12.5px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); overflow: hidden; margin-top: 3px; }
-  .fill { height: 100%; width: 0%; background: #ff3b3b; border-radius: 999px; transition: width 0.4s linear; }
+  .fill { height: 100%; width: 100%; background: #ff3b3b; border-radius: 999px; transform-origin: left center; transform: scaleX(0); will-change: transform; }
 </style>
 </head>
 <body>
@@ -80,45 +84,51 @@ function buildOverlayHtml() {
     </div>
   </div>
 <script>
+  ${createProgressSmoother.toString()}
   const card = document.getElementById("card");
   const art = document.getElementById("art");
   const title = document.getElementById("title");
   const artist = document.getElementById("artist");
   const fill = document.getElementById("fill");
-  let last = null;
-  let lastAt = 0;
+  const smoother = createProgressSmoother();
+  let isVisible = false;
+  let rafId = 0;
+
+  function renderFrame(nowMono) {
+    if (!isVisible) { rafId = 0; return; }
+    const ratio = smoother.getProgress(nowMono);
+    fill.style.transform = "scaleX(" + ratio.toFixed(5) + ")";
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function ensureRaf() {
+    if (isVisible && !rafId) rafId = requestAnimationFrame(renderFrame);
+  }
 
   async function poll() {
     try {
       const res = await fetch("/api/now-playing", { cache: "no-store" });
       if (!res.ok) return;
-      last = await res.json();
-      lastAt = Date.now();
-      if (!last || !last.playing || !last.title) {
+      const data = await res.json();
+      if (!data || !data.playing || !data.title) {
+        isVisible = false;
+        smoother.reset();
         card.classList.remove("visible");
         return;
       }
-      title.textContent = last.title;
-      artist.textContent = last.artist || "YouTube Music";
-      if (last.artworkUrl && art.src !== last.artworkUrl) art.src = last.artworkUrl;
-      art.style.display = last.artworkUrl ? "block" : "none";
+      title.textContent = data.title;
+      artist.textContent = data.artist || "YouTube Music";
+      if (data.artworkUrl && art.src !== data.artworkUrl) art.src = data.artworkUrl;
+      art.style.display = data.artworkUrl ? "block" : "none";
+      smoother.sync(data, performance.now(), Date.now());
+      isVisible = true;
       card.classList.add("visible");
-      tick();
+      ensureRaf();
     } catch (_) {}
-  }
-
-  function tick() {
-    if (!last || !last.playing) return;
-    if (last.isLive) { fill.style.width = "100%"; return; }
-    const elapsed = (Date.now() - lastAt) / 1000;
-    const cur = (last.currentTime || 0) + elapsed * (last.playbackRate || 1);
-    const pct = last.duration > 0 ? Math.max(0, Math.min(100, (cur / last.duration) * 100)) : 0;
-    fill.style.width = pct.toFixed(1) + "%";
   }
 
   poll();
   setInterval(poll, 1200);
-  setInterval(tick, 400);
 </script>
 </body>
 </html>`;

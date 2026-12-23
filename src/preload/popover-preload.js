@@ -9,6 +9,7 @@ const {
   SPONSORBLOCK_CATEGORIES,
 } = require("../shared/constants");
 const { DEFAULT_HOTKEYS } = require("../shared/hotkeys-core");
+const { getBuiltInCssTemplates } = require("../shared/css-templates-core");
 const pkg = require("../../package.json");
 
 contextBridge.exposeInMainWorld("popoverApi", {
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
         { label: t.label, desc: t.desc, accent: t.accent },
       ])
     ),
+    BUILT_IN_CSS_TEMPLATES: getBuiltInCssTemplates(),
     SPONSORBLOCK_CATEGORIES,
     DEFAULT_HOTKEYS,
   },
@@ -51,6 +53,8 @@ contextBridge.exposeInMainWorld("popoverApi", {
   resolvePlaylist: (tracks) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_RESOLVE, tracks),
   cancelPlaylistResolve: () => ipcRenderer.send(IPC.PLAYLIST_IMPORT_CANCEL),
   openPlaylistUrl: (url) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_OPEN, url),
+  exportCssTemplates: () => ipcRenderer.invoke(IPC.CSS_TEMPLATES_EXPORT),
+  importCssTemplates: () => ipcRenderer.invoke(IPC.CSS_TEMPLATES_IMPORT),
   getAbLoop: () => ipcRenderer.invoke(IPC.AB_LOOP_GET),
   sendAbLoopCmd: (cmd) => ipcRenderer.send(IPC.AB_LOOP_CMD, cmd),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),

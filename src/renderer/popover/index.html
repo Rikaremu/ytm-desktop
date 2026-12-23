@@ -220,7 +220,7 @@
         <div class="row">
           <div class="row-text">
             <div class="row-title">OBS Overlay &amp; Local API</div>
-            <div class="row-desc" id="obs-desc">Loopback-only (127.0.0.1) browser source &amp; JSON feed</div>
+            <div class="row-desc" id="obs-desc">OBS Browser Source (127.0.0.1) &amp; local JSON feed</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="chk-obs">
@@ -234,6 +234,7 @@
             <button id="btn-obs-port" type="button" class="btn btn-ghost">Save Port</button>
           </div>
           <div id="obs-status-lbl" class="row-desc">Starting…</div>
+          <div class="obs-hint">In OBS: <strong>Sources → + → Browser</strong>, paste the Overlay URL, and set Width <strong>420</strong> × Height <strong>110</strong>.</div>
           <div class="btn-row">
             <button id="btn-copy-obs-overlay" type="button" class="btn btn-red">Copy OBS Overlay URL</button>
             <button id="btn-copy-obs-api" type="button" class="btn btn-ghost">Copy JSON URL</button>
@@ -365,6 +366,17 @@
           </div>
           <label class="switch">
             <input type="checkbox" id="chk-no-autoplay">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Add Songs to Top of Playlist</div>
+            <div class="row-desc">Insert newly saved songs at the top of playlists instead of the bottom</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-add-top">
             <span class="slider"></span>
           </label>
         </div>
@@ -564,11 +576,25 @@
 
         <div class="divider"></div>
 
-        <div class="small-label">Custom CSS</div>
-        <textarea id="txt-css" class="css-area" rows="5" placeholder="/* Optional custom CSS injected into music.youtube.com */"></textarea>
-        <div class="btn-row">
-          <button id="btn-apply-css" class="btn btn-red">Apply CSS</button>
-          <button id="btn-clear-css" class="btn btn-ghost">Clear</button>
+        <div class="small-label">Custom CSS &amp; Templates</div>
+        <div class="lfm-box">
+          <div class="tunnel-row">
+            <select id="sel-css-tpl" class="select-input" aria-label="CSS Templates"></select>
+            <button id="btn-load-css-tpl" type="button" class="btn btn-ghost">Load</button>
+            <button id="btn-del-css-tpl" type="button" class="btn btn-ghost hidden" title="Delete saved template">Delete</button>
+          </div>
+          <div class="tunnel-row">
+            <input id="inp-css-tpl-name" class="text-input" type="text" maxlength="48" placeholder="Template name (e.g. Neon Purple)">
+            <button id="btn-save-css-tpl" type="button" class="btn btn-ghost">Save</button>
+          </div>
+          <textarea id="txt-css" class="css-area" rows="5" placeholder="/* Optional custom CSS injected into music.youtube.com */"></textarea>
+          <div class="btn-row">
+            <button id="btn-apply-css" type="button" class="btn btn-red">Apply CSS</button>
+            <button id="btn-clear-css" type="button" class="btn btn-ghost">Clear</button>
+            <button id="btn-export-css-tpl" type="button" class="btn btn-ghost" title="Export saved templates as JSON">Export</button>
+            <button id="btn-import-css-tpl" type="button" class="btn btn-ghost" title="Import templates (.json or .css)">Import</button>
+          </div>
+          <div id="css-tpl-msg" class="row-desc hidden"></div>
         </div>
       </section>
     </main>

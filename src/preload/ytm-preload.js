@@ -44,6 +44,7 @@ let currentSettings = {
   preservesPitch: true,
   skipDisliked: false,
   disableAutoplayOnLaunch: false,
+  addToTopOfPlaylist: false,
   audioOutputDeviceId: "",
   eq: { enabled: false, preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
 };
@@ -109,6 +110,7 @@ function pushConfigToMainWorld() {
         type: "CONFIG",
         adblock: Boolean(currentSettings.adblock),
         nonStop: Boolean(currentSettings.nonStop),
+        addToTopOfPlaylist: Boolean(currentSettings.addToTopOfPlaylist),
         eq: currentSettings.eq,
       },
       window.location.origin
@@ -330,6 +332,18 @@ function getState() {
     video && Number.isFinite(video.playbackRate) && video.playbackRate > 0
       ? Number(video.playbackRate.toFixed(2))
       : 1;
+  const bar = document.querySelector("ytmusic-player-bar");
+  const repeatAttr = bar ? String(bar.getAttribute("repeat-mode") || "").toUpperCase() : "";
+  const repeatMode =
+    repeatAttr === "ONE" ? "ONE" : repeatAttr === "ALL" ? "ALL" : "OFF";
+  const shuffleBtn = document.querySelector("ytmusic-player-bar .shuffle");
+  const shuffle = Boolean(
+    (bar && bar.hasAttribute("shuffle-active")) ||
+      (shuffleBtn &&
+        (shuffleBtn.getAttribute("aria-pressed") === "true" ||
+          shuffleBtn.hasAttribute("active") ||
+          shuffleBtn.classList.contains("active")))
+  );
 
   return {
     type: "STATE",
@@ -342,6 +356,8 @@ function getState() {
     isLive,
     explicitBehindLive,
     playbackRate,
+    shuffle,
+    repeatMode,
     source: "ytmusic",
     videoId,
     songUrl: cleanSongUrl(videoId),
@@ -1023,6 +1039,18 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
     setTimeout(() => sendUpdate(true), 120);
   } else if (cmd.type === "VOLUME_DELTA") {
     adjustVolumeBySteps(Number(cmd.delta) > 0 ? 1 : -1);
+  } else if (cmd.type === "SHUFFLE") {
+    const btn = document.querySelector(
+      "ytmusic-player-bar .shuffle button, ytmusic-player-bar tp-yt-paper-icon-button.shuffle, ytmusic-player-bar .shuffle"
+    );
+    if (btn) btn.click();
+    setTimeout(() => sendUpdate(true), 160);
+  } else if (cmd.type === "REPEAT") {
+    const btn = document.querySelector(
+      "ytmusic-player-bar .repeat button, ytmusic-player-bar tp-yt-paper-icon-button.repeat, ytmusic-player-bar .repeat"
+    );
+    if (btn) btn.click();
+    setTimeout(() => sendUpdate(true), 160);
   } else if (cmd.type === "FORCE_SYNC") {
     sendUpdate(true);
   }

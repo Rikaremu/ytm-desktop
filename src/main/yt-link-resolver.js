@@ -129,7 +129,7 @@ function readYoutubeText(field) {
 }
 
 function extractYoutubeSearchVideos(data, limit = 5) {
-  const cap = Math.max(1, Math.min(10, Math.floor(Number(limit) || 5)));
+  const cap = Math.max(1, Math.min(25, Math.floor(Number(limit) || 5)));
   const out = [];
   const seen = new Set();
 
@@ -342,7 +342,7 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
   async function searchVideos(rawQuery, limit = 5) {
     const query = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 160) : "";
     if (query.length < 2 || typeof fetchFn !== "function") return [];
-    const cap = Math.max(1, Math.min(8, Math.floor(Number(limit) || 5)));
+    const cap = Math.max(1, Math.min(20, Math.floor(Number(limit) || 5)));
     const cacheKey = `${query.toLowerCase()}::${cap}`;
     const hit = searchCache.get(cacheKey);
     if (hit && Date.now() - hit.at <= 5 * 60 * 1000) {

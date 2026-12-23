@@ -427,12 +427,12 @@ html, body {
 .mini-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .mini-ctrl {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   border: none;
   background: #1e1e1e;
@@ -441,12 +441,13 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.12s, transform 0.1s;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s, transform 0.1s;
 }
 
 .mini-ctrl svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
 }
 
@@ -454,9 +455,31 @@ html, body {
   background: #2c2c2c;
 }
 
+.mini-ctrl-sm {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  color: #8a8a8a;
+}
+
+.mini-ctrl-sm svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mini-ctrl-sm:hover {
+  background: #1f1f1f;
+  color: #fff;
+}
+
+.mini-ctrl-sm.active {
+  color: var(--mini-accent, #ff4545);
+  background: rgba(255, 42, 42, 0.14);
+}
+
 .mini-play-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   background: #ff2a2a;
   color: #fff;
 }
@@ -467,9 +490,10 @@ html, body {
 
 .mini-times {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 10px;
   color: #888;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .mini-slash {
@@ -487,8 +511,10 @@ html, body {
 
 .mini-prog-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: linear-gradient(90deg, #ff2a2a, #ff6b35);
   border-radius: 999px;
-  transition: width 0.2s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }

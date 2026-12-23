@@ -24,6 +24,8 @@ function shouldSendStateUpdate(prev, next, nowMs = Date.now()) {
     prev.isLive !== next.isLive ||
     prev.playbackRate !== next.playbackRate ||
     prev.explicitBehindLive !== next.explicitBehindLive ||
+    Boolean(prev.shuffle) !== Boolean(next.shuffle) ||
+    (prev.repeatMode || "OFF") !== (next.repeatMode || "OFF") ||
     queueSig(prev.upNext) !== queueSig(next.upNext)
   ) {
     return true;

@@ -3,8 +3,15 @@
 const { contextBridge, ipcRenderer } = require("electron");
 const { IPC } = require("../shared/constants");
 const { findActiveLineIndex } = require("../shared/lyrics-core");
+const { createProgressSmoother } = require("../shared/progress-smoother");
+
+const smoother = createProgressSmoother();
 
 contextBridge.exposeInMainWorld("shellApi", {
+  syncProgress: (state, nowMono, nowWall) => smoother.sync(state, nowMono, nowWall),
+  getLiveTime: (nowMono) => smoother.getTime(nowMono),
+  getLiveProgress: (nowMono) => smoother.getProgress(nowMono),
+  resetProgress: () => smoother.reset(),
   windowAction: (action) => ipcRenderer.send(IPC.WINDOW_ACTION, action),
   nav: (dir) => ipcRenderer.send(IPC.NAV_ACTION, dir),
   toggleMini: () => ipcRenderer.send(IPC.MINI_TOGGLE),

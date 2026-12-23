@@ -37,6 +37,11 @@ const {
 } = require("../shared/youtube-url-core");
 const { extractDeepLinkFromArgv, parseDeepLinkUrl } = require("../shared/deep-link-core");
 const { formatWindowTitle, buildCleanSongUrl } = require("../shared/window-bounds-core");
+const {
+  upsertCssTemplate,
+  serializeTemplatesExport,
+  parseTemplatesImport,
+} = require("../shared/css-templates-core");
 const { createWindowManager } = require("./window-manager");
 const { createOsIntegration } = require("./os-integration");
 const pkg = require("../../package.json");
@@ -621,6 +626,70 @@ function registerIpcHandlers(ytmSession) {
     windowManager.loadYtm(targetUrl);
     windowManager.focusYtm();
     return { ok: true, url: targetUrl };
+  });
+
+  ipcMain.handle(IPC.CSS_TEMPLATES_EXPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    const current = settingsStore.get();
+    const list = Array.isArray(current.cssTemplates) ? current.cssTemplates : [];
+    if (list.length === 0) {
+      return { ok: false, error: "Save at least one CSS template before exporting" };
+    }
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const picked = await dialog.showSaveDialog(win || undefined, {
+      title: "Export Custom CSS Templates",
+      defaultPath: "ytm-desktop-css-templates.json",
+      filters: [{ name: "JSON Templates", extensions: ["json"] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+    try {
+      fs.writeFileSync(picked.filePath, serializeTemplatesExport(list), "utf8");
+      return { ok: true, count: list.length };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to write file" };
+    }
+  });
+
+  ipcMain.handle(IPC.CSS_TEMPLATES_IMPORT, async (ev) => {
+    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    const win = windowManager ? windowManager.getMainWindow() : null;
+    const picked = await dialog.showOpenDialog(win || undefined, {
+      title: "Import Custom CSS Templates",
+      properties: ["openFile"],
+      filters: [
+        { name: "CSS Templates", extensions: ["json", "css"] },
+        { name: "All Files", extensions: ["*"] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const stat = fs.statSync(picked.filePaths[0]);
+      if (stat.size > 512 * 1024) {
+        return { ok: false, error: "File is larger than 512 KB" };
+      }
+      const raw = fs.readFileSync(picked.filePaths[0], "utf8");
+      const parsed = parseTemplatesImport(raw);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const fileStem = path.basename(picked.filePaths[0], path.extname(picked.filePaths[0]));
+      let list = settingsStore.get().cssTemplates || [];
+      let imported = 0;
+      let lastSaved = null;
+      for (const tpl of parsed.templates) {
+        const name = tpl.name === "Imported CSS" && fileStem ? fileStem : tpl.name;
+        const res = upsertCssTemplate(list, { name, css: tpl.css });
+        if (res.saved) {
+          list = res.list;
+          lastSaved = res.saved;
+          imported += 1;
+        }
+      }
+      const next = applySettingsUpdate({ cssTemplates: list });
+      return { ok: true, imported, selectedId: lastSaved ? lastSaved.id : "", settings: next };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Failed to read file" };
+    }
   });
 
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {

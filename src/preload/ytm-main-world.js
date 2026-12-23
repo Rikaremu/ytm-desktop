@@ -159,6 +159,26 @@ function mergeWebPlaylistIntoRemixQueue(remixData, webData, playlistId, currentV
   return { data: remixData, changed: true, added: added };
 }
 
+// Pure helper: when addToTopOfPlaylist is enabled, prepends ACTION_SET_ADD_TO_TOP before
+// ACTION_ADD_VIDEO / ACTION_ADD_PLAYLIST in /youtubei/v1/browse/edit_playlist payloads.
+function patchEditPlaylistBodyForTopInsert(reqJson, enabled) {
+  if (!enabled || !reqJson || !Array.isArray(reqJson.actions) || reqJson.actions.length === 0) {
+    return { body: reqJson, changed: false };
+  }
+  var hasAdd = false;
+  var hasTopAction = false;
+  for (var i = 0; i < reqJson.actions.length; i++) {
+    var act = reqJson.actions[i] && reqJson.actions[i].action;
+    if (act === "ACTION_ADD_VIDEO" || act === "ACTION_ADD_PLAYLIST") hasAdd = true;
+    if (act === "ACTION_SET_ADD_TO_TOP") hasTopAction = true;
+  }
+  if (!hasAdd || hasTopAction) return { body: reqJson, changed: false };
+  var cloned = Object.assign({}, reqJson, {
+    actions: [{ action: "ACTION_SET_ADD_TO_TOP", addToTop: "true" }].concat(reqJson.actions),
+  });
+  return { body: cloned, changed: true };
+}
+
 // Generates the self-contained main-world script injected into music.youtube.com.
 // Runs ONLY on music.youtube.com (never on accounts.google.com).
 function buildMainWorldScript(nonce, initialAdblock = true) {
@@ -172,13 +192,16 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     const PLAYER_URL_RE = /\\/youtubei\\/v1\\/(?:player|next)(?:\\?|$)/i;
     const PLAYER_ONLY_RE = /\\/youtubei\\/v1\\/player(?:\\?|$)/i;
     const NEXT_ONLY_RE = /\\/youtubei\\/v1\\/next(?:\\?|$)/i;
+    const EDIT_PLAYLIST_RE = /\\/youtubei\\/v1\\/browse\\/edit_playlist(?:\\?|$)/i;
     const YTM_UNAVAILABLE_RE = /video\\s+(?:is\\s+)?unavailable|song\\s+(?:is\\s+)?unavailable/i;
     const RADIO_LIST_RE = /^RD/i;
     const WEB_FALLBACK_CLIENT_VERSION = "2.20261213.00.00";
     ${mergeWebPlaylistIntoRemixQueue.toString()}
+    ${patchEditPlaylistBodyForTopInsert.toString()}
 
     let adblockEnabled = ${Boolean(initialAdblock)};
     let nonStopEnabled = true;
+    let addToTopOfPlaylist = false;
     let eqConfig = { enabled: false, preamp: 0, bands: [0,0,0,0,0,0,0,0,0,0] };
 
     function pruneAds(obj) {
@@ -230,6 +253,29 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     if (typeof origFetch === "function") {
       window.fetch = async function patchedFetch(input, init) {
         const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+
+        if (addToTopOfPlaylist && EDIT_PLAYLIST_RE.test(url)) {
+          try {
+            const epJson = await readRequestBodyJson(input, init);
+            const patched = patchEditPlaylistBodyForTopInsert(epJson, true);
+            if (patched && patched.changed) {
+              const epHeaders = new Headers(
+                (init && init.headers) || (input && typeof input !== "string" ? input.headers : undefined)
+              );
+              epHeaders.delete("content-encoding");
+              epHeaders.delete("content-length");
+              epHeaders.set("content-type", "application/json");
+              return origFetch.call(window, url, {
+                method: (init && init.method) || (input && typeof input !== "string" && input.method) || "POST",
+                headers: epHeaders,
+                body: JSON.stringify(patched.body),
+                credentials: (init && init.credentials) || (input && typeof input !== "string" && input.credentials) || "include",
+              });
+            }
+          } catch (_) {}
+          return origFetch.apply(this, arguments);
+        }
+
         if (!PLAYER_URL_RE.test(url)) return origFetch.apply(this, arguments);
 
         const isPlayerCall = PLAYER_ONLY_RE.test(url);
@@ -642,6 +688,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       if (msg.type === "CONFIG") {
         if (typeof msg.adblock === "boolean") adblockEnabled = msg.adblock;
         if (typeof msg.nonStop === "boolean") nonStopEnabled = msg.nonStop;
+        if (typeof msg.addToTopOfPlaylist === "boolean") addToTopOfPlaylist = msg.addToTopOfPlaylist;
         if (msg.eq && typeof msg.eq === "object") {
           eqConfig = msg.eq;
           if (eqConfig.enabled) {
@@ -678,4 +725,8 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
   })();`;
 }
 
-module.exports = { buildMainWorldScript, mergeWebPlaylistIntoRemixQueue };
+module.exports = {
+  buildMainWorldScript,
+  mergeWebPlaylistIntoRemixQueue,
+  patchEditPlaylistBodyForTopInsert,
+};

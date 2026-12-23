@@ -21,7 +21,6 @@ const MAX_OFFSET_SEC = 15;
 const OFFSET_STEP_SEC = 0.5;
 
 let latestState = null;
-let latestStateAt = 0;
 let currentTrackKey = "";
 let loadedBaseKey = "";
 let loadedSynced = false;
@@ -54,11 +53,7 @@ lyricsBody.addEventListener("wheel", () => {
 
 function liveCurrentTime() {
   if (!latestState) return 0;
-  if (latestState.paused || latestState.isLive) return latestState.currentTime || 0;
-  const rate = Number(latestState.playbackRate) || 1;
-  const elapsed = (Date.now() - latestStateAt) / 1000;
-  const cur = (latestState.currentTime || 0) + elapsed * rate;
-  return latestState.duration > 0 ? Math.min(cur, latestState.duration) : cur;
+  return window.lyricsApi.getLiveTime(performance.now());
 }
 
 function showMessage(msg) {
@@ -191,8 +186,8 @@ async function loadLyricsForTrack(state) {
 
 window.lyricsApi.onState((state) => {
   latestState = state;
-  latestStateAt = Date.now();
   if (!state || !state.title) {
+    window.lyricsApi.resetProgress();
     currentTrackKey = "";
     loadedBaseKey = "";
     loadedSynced = false;
@@ -202,6 +197,7 @@ window.lyricsApi.onState((state) => {
     showMessage("Play a song on YouTube Music to see live karaoke lyrics here.");
     return;
   }
+  window.lyricsApi.syncProgress(state, performance.now(), Date.now());
   loadLyricsForTrack(state);
   tickHighlight(false);
 });

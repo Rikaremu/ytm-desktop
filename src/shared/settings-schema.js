@@ -7,6 +7,7 @@ const { clampPlaybackRate } = require("./speed-core");
 const { DEFAULT_COMPANION_PORT, clampCompanionPort } = require("./companion-api-core");
 const { DEFAULT_HOTKEYS, normalizeHotkeys } = require("./hotkeys-core");
 const { clampZoomFactor, normalizeWindowBounds } = require("./window-bounds-core");
+const { normalizeCssTemplates } = require("./css-templates-core");
 
 const VALID_THEMES = new Set(Object.keys(THEME_PRESETS));
 const VALID_SB_CATS = new Set(SPONSORBLOCK_CATEGORIES);
@@ -36,6 +37,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   preservesPitch: true,
   skipDisliked: false,
   disableAutoplayOnLaunch: false,
+  addToTopOfPlaylist: false,
   audioOutputDeviceId: "",
   miniPlayerLyrics: true,
   trackNotifications: false,
@@ -46,6 +48,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   startMinimized: false,
   theme: "default",
   customCss: "",
+  cssTemplates: Object.freeze([]),
   zoomFactor: 1,
   windowBounds: null,
   eq: Object.freeze({
@@ -162,6 +165,7 @@ function normalizeSettings(raw) {
       src.preservesPitch === undefined ? DEFAULT_SETTINGS.preservesPitch : Boolean(src.preservesPitch),
     skipDisliked: Boolean(src.skipDisliked),
     disableAutoplayOnLaunch: Boolean(src.disableAutoplayOnLaunch),
+    addToTopOfPlaylist: Boolean(src.addToTopOfPlaylist),
     audioOutputDeviceId:
       typeof src.audioOutputDeviceId === "string" ? src.audioOutputDeviceId.trim().slice(0, 256) : "",
     miniPlayerLyrics:
@@ -177,6 +181,7 @@ function normalizeSettings(raw) {
     startMinimized: Boolean(src.startMinimized),
     theme: VALID_THEMES.has(rawTheme) ? rawTheme : "default",
     customCss: typeof src.customCss === "string" ? src.customCss.slice(0, 65536) : "",
+    cssTemplates: normalizeCssTemplates(src.cssTemplates),
     zoomFactor: clampZoomFactor(src.zoomFactor ?? DEFAULT_SETTINGS.zoomFactor),
     windowBounds: normalizeWindowBounds(src.windowBounds),
     eq: normalizeEq(src.eq),
@@ -202,6 +207,7 @@ function pickYtmSettings(settings) {
     preservesPitch: s.preservesPitch,
     skipDisliked: s.skipDisliked,
     disableAutoplayOnLaunch: s.disableAutoplayOnLaunch,
+    addToTopOfPlaylist: s.addToTopOfPlaylist,
     audioOutputDeviceId: s.audioOutputDeviceId,
     eq: { ...s.eq, bands: [...s.eq.bands] },
   };

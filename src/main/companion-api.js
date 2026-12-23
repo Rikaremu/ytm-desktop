@@ -39,7 +39,7 @@ function createCompanionApiServer({ onStatus } = {}) {
     }
     const urlPath = (req.url || "/").split("?")[0];
     if (urlPath === "/api/now-playing") {
-      const payload = serializeNowPlaying(latestState, latestStateAt);
+      const payload = serializeNowPlaying(latestState, latestStateAt, Date.now());
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
@@ -129,7 +129,8 @@ function createCompanionApiServer({ onStatus } = {}) {
 
   function updateState(state) {
     latestState = state && state.type === "STATE" ? state : null;
-    latestStateAt = Date.now();
+    latestStateAt =
+      latestState && Number.isFinite(latestState.timestamp) ? latestState.timestamp : Date.now();
   }
 
   return {

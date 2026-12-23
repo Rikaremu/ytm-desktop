@@ -50,12 +50,19 @@ const miniLyric = document.getElementById("mini-lyric");
 const miniVolToast = document.getElementById("mini-vol-toast");
 const brandDot = document.querySelector(".brand-dot");
 const miniPlayBtn = document.getElementById("mini-play");
+const miniShuffleBtn = document.getElementById("mini-shuffle");
+const miniRepeatBtn = document.getElementById("mini-repeat");
+const miniRepeatPath = document.getElementById("mini-repeat-path");
 
 const PATH_PLAY = "M8 5v14l11-7z";
 const PATH_PAUSE = "M6 19h4V5H6v14zm8-14v14h4V5h-4z";
+const PATH_REPEAT = "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z";
+const PATH_REPEAT_ONE =
+  "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z";
 
 let latestState = null;
-let latestStateAt = 0;
+let miniRafId = 0;
+let lastRenderedSec = -1;
 let copiedTrackTimer = null;
 let bridgeStatus = {
   connected: false,
@@ -106,13 +113,24 @@ function renderRpcBadge() {
   }
 }
 
-function liveCurrentTime() {
+function liveCurrentTime(nowMono = performance.now()) {
   if (!latestState) return 0;
-  if (latestState.paused || latestState.isLive) return latestState.currentTime || 0;
-  const rate = Number(latestState.playbackRate) || 1;
-  const elapsed = (Date.now() - latestStateAt) / 1000;
-  const next = (latestState.currentTime || 0) + elapsed * rate;
-  return latestState.duration > 0 ? Math.min(next, latestState.duration) : next;
+  return window.shellApi.getLiveTime(nowMono);
+}
+
+function renderShuffleRepeat() {
+  const shuf = Boolean(latestState && latestState.shuffle);
+  const rep = (latestState && latestState.repeatMode) || "OFF";
+  if (miniShuffleBtn) {
+    miniShuffleBtn.classList.toggle("active", shuf);
+    miniShuffleBtn.title = shuf ? "Shuffle: On" : "Shuffle: Off";
+  }
+  if (miniRepeatBtn && miniRepeatPath) {
+    miniRepeatBtn.classList.toggle("active", rep === "ALL" || rep === "ONE");
+    miniRepeatPath.setAttribute("d", rep === "ONE" ? PATH_REPEAT_ONE : PATH_REPEAT);
+    miniRepeatBtn.title =
+      rep === "ONE" ? "Repeat: One" : rep === "ALL" ? "Repeat: All" : "Repeat: Off";
+  }
 }
 
 function renderPlayback() {
@@ -127,8 +145,10 @@ function renderPlayback() {
     miniArtPh.classList.remove("hidden");
     miniCur.textContent = "0:00";
     miniDur.textContent = "0:00";
-    miniProgFill.style.width = "0%";
+    lastRenderedSec = -1;
+    miniProgFill.style.transform = "scaleX(0)";
     miniPlayPath.setAttribute("d", PATH_PLAY);
+    renderShuffleRepeat();
     return;
   }
 
@@ -156,8 +176,10 @@ function renderPlayback() {
   }
 
   miniPlayPath.setAttribute("d", latestState.paused ? PATH_PLAY : PATH_PAUSE);
-
-  updateProgressBar();
+  renderShuffleRepeat();
+  lastRenderedSec = -1;
+  updateProgressBar(performance.now());
+  ensureMiniRaf();
 }
 
 function renderMiniLyricLine() {
@@ -251,25 +273,45 @@ async function maybeFetchMiniLyrics() {
   renderMiniLyricLine();
 }
 
-function updateProgressBar() {
+function updateProgressBar(nowMono = performance.now()) {
   if (!latestState) {
+    miniProgFill.style.transform = "scaleX(0)";
     renderMiniLyricLine();
     return;
   }
   if (latestState.isLive) {
     miniCur.textContent = "LIVE";
     miniDur.textContent = "LIVE";
-    miniProgFill.style.width = "100%";
+    miniProgFill.style.transform = "scaleX(1)";
     renderMiniLyricLine();
     return;
   }
-  const cur = liveCurrentTime();
+  const cur = liveCurrentTime(nowMono);
   const dur = latestState.duration || 0;
-  miniCur.textContent = fmtTime(cur);
-  miniDur.textContent = fmtTime(dur);
-  const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
-  miniProgFill.style.width = `${pct.toFixed(1)}%`;
+  const wholeSec = Math.floor(cur);
+  if (wholeSec !== lastRenderedSec) {
+    lastRenderedSec = wholeSec;
+    miniCur.textContent = fmtTime(cur);
+    miniDur.textContent = fmtTime(dur);
+  }
+  const ratio = window.shellApi.getLiveProgress(nowMono);
+  miniProgFill.style.transform = `scaleX(${ratio.toFixed(5)})`;
   renderMiniLyricLine();
+}
+
+function miniRafStep(nowMono) {
+  if (!miniModeActive || !latestState || latestState.paused || latestState.isLive) {
+    miniRafId = 0;
+    return;
+  }
+  updateProgressBar(nowMono);
+  miniRafId = requestAnimationFrame(miniRafStep);
+}
+
+function ensureMiniRaf() {
+  if (miniModeActive && latestState && !latestState.paused && !latestState.isLive && !miniRafId) {
+    miniRafId = requestAnimationFrame(miniRafStep);
+  }
 }
 
 // Button bindings
@@ -312,9 +354,11 @@ document.getElementById("btn-close").addEventListener("click", () => window.shel
 
 document.getElementById("mini-expand").addEventListener("click", () => window.shellApi.toggleMini());
 document.getElementById("mini-close").addEventListener("click", () => window.shellApi.windowAction("close"));
+miniShuffleBtn.addEventListener("click", () => window.shellApi.playerCommand({ type: "SHUFFLE" }));
 document.getElementById("mini-prev").addEventListener("click", () => window.shellApi.playerCommand({ type: "PREV" }));
 document.getElementById("mini-play").addEventListener("click", () => window.shellApi.playerCommand({ type: "PLAYPAUSE" }));
 document.getElementById("mini-next").addEventListener("click", () => window.shellApi.playerCommand({ type: "NEXT" }));
+miniRepeatBtn.addEventListener("click", () => window.shellApi.playerCommand({ type: "REPEAT" }));
 
 miniProg.addEventListener("click", (ev) => {
   if (!latestState || latestState.isLive || !latestState.duration) return;
@@ -349,11 +393,16 @@ window.shellApi.onThemeAccentChanged((pal) => {
   }
   if (miniPlayBtn) miniPlayBtn.style.background = accent || "";
   if (miniProgFill) miniProgFill.style.background = accent || "";
+  miniPlayer.style.setProperty("--mini-accent", accent || "#ff4545");
 });
 
 window.shellApi.onState((state) => {
   latestState = state;
-  latestStateAt = Date.now();
+  if (state) {
+    window.shellApi.syncProgress(state, performance.now(), Date.now());
+  } else {
+    window.shellApi.resetProgress();
+  }
   renderPlayback();
   maybeFetchMiniLyrics();
 });
@@ -364,6 +413,9 @@ window.shellApi.onModeChange(({ miniMode, popoverOpen, lyricsOpen, maximized }) 
     titlebar.classList.add("hidden");
     miniPlayer.classList.remove("hidden");
     maybeFetchMiniLyrics();
+    lastRenderedSec = -1;
+    updateProgressBar(performance.now());
+    ensureMiniRaf();
   } else {
     miniPlayer.classList.add("hidden");
     titlebar.classList.remove("hidden");
@@ -461,4 +513,6 @@ Promise.all([
   })
   .catch(() => {});
 
-setInterval(updateProgressBar, 200);
+setInterval(() => {
+  if (miniModeActive) updateProgressBar(performance.now());
+}, 250);
