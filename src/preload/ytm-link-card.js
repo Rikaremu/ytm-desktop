@@ -1,8 +1,21 @@
 "use strict";
 
 const { parseExplicitYoutubeUrl } = require("../shared/youtube-url-core");
+const { parseExternalMusicUrl } = require("../shared/external-link-core");
 
-const SAFE_THUMB_HOSTS = ["ytimg.com", "googleusercontent.com", "ggpht.com"];
+const SAFE_THUMB_HOSTS = [
+  "ytimg.com",
+  "googleusercontent.com",
+  "ggpht.com",
+  "scdn.co",
+  "sndcdn.com",
+  "mzstatic.com",
+  "bcbits.com",
+];
+
+function parseSupportedLinkUrl(raw) {
+  return parseExplicitYoutubeUrl(raw) || parseExternalMusicUrl(raw);
+}
 
 function isSafeThumbUrl(raw) {
   if (!raw || typeof raw !== "string" || raw.length > 512) return false;
@@ -371,6 +384,48 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       hide();
       return;
     }
+    if (info.kind === "external_match") {
+      const label = info.providerLabel || "External Link";
+      if (info.found && info.ytmUrl) {
+        renderCard({
+          modeName,
+          title: info.title || info.sourceTitle || label,
+          author: info.author || info.sourceArtist || "",
+          thumbnailUrl: info.thumbnailUrl || "",
+          badge: `Matched from ${label}`,
+          badgeTone: "ok",
+          hint: modeName === "preview" ? "Click or press Enter to play" : "",
+          primaryBtn: {
+            label: "▶ Play Match in YTM",
+            onClick: () => openUrlInYtm(info.ytmUrl, info),
+          },
+          secondaryBtn: info.searchQuery
+            ? {
+                label: "Search on YTM",
+                onClick: () => openSearchInYtm(info.searchQuery),
+              }
+            : null,
+          onCardClick: () => openUrlInYtm(info.ytmUrl, info),
+        });
+      } else {
+        renderCard({
+          modeName,
+          title: info.sourceTitle || label,
+          author: info.sourceArtist || info.reason || "",
+          thumbnailUrl: info.thumbnailUrl || "",
+          badge: `${label} link`,
+          badgeTone: "warn",
+          primaryBtn: info.searchQuery
+            ? {
+                label: "Search on YTM",
+                onClick: () => openSearchInYtm(info.searchQuery),
+              }
+            : null,
+        });
+      }
+      return;
+    }
+
     if (info.kind === "playlist") {
       renderCard({
         modeName,
@@ -1098,7 +1153,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       q = (new URLSearchParams(window.location.search).get("q") || "").trim();
     } catch (_) {}
 
-    if (q.length < 2 || parseExplicitYoutubeUrl(q)) {
+    if (q.length < 2 || parseSupportedLinkUrl(q)) {
       lastPageQuery = "";
       lastPageResults = [];
       pageSearchToken++;
@@ -1147,7 +1202,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       clearTimeout(debounceTimer);
       debounceTimer = null;
     }
-    const parsed = parseExplicitYoutubeUrl(raw);
+    const parsed = parseSupportedLinkUrl(raw);
     if (!parsed) {
       lastRawInput = "";
       lastResolved = null;
@@ -1157,7 +1212,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       return;
     }
 
-    // Explicit YouTube URL pasted: hide YouTube search dropdown, show link preview card
+    // Explicit YouTube or cross-platform music URL pasted: hide search dropdown, show link preview card
     cancelDropdownSearch();
 
     const trimmed = String(raw || "").trim();
@@ -1166,10 +1221,11 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       return;
     }
 
+    const isExternal = Boolean(parsed.providerLabel);
     renderCard({
       modeName: "loading",
-      title: "Checking YouTube link…",
-      badge: "YouTube Link",
+      title: isExternal ? `Matching ${parsed.providerLabel} link on YTM…` : "Checking YouTube link…",
+      badge: isExternal ? parsed.providerLabel : "YouTube Link",
       badgeTone: "neutral",
       hint: "Press Enter to open automatically",
     });
@@ -1260,7 +1316,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     document.addEventListener(
       "focusin",
       (ev) => {
-        if (isSearchBoxInput(ev.target) && ev.target.value && !parseExplicitYoutubeUrl(ev.target.value)) {
+        if (isSearchBoxInput(ev.target) && ev.target.value && !parseSupportedLinkUrl(ev.target.value)) {
           scheduleDropdownSearch(ev.target.value);
         }
       },
@@ -1288,7 +1344,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
         }
         if (ev.key !== "Enter" || !isSearchBoxInput(ev.target)) return;
         const val = ev.target.value || "";
-        if (!parseExplicitYoutubeUrl(val)) {
+        if (!parseSupportedLinkUrl(val)) {
           // Normal search submit: clear dropdown so it doesn't linger on /search
           cancelDropdownSearch();
           return;

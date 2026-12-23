@@ -13,8 +13,11 @@ const {
   stepLinearVolume,
 } = require("../shared/volume-core");
 const { clampPlaybackRate } = require("../shared/speed-core");
-const { normalizeAbLoop, shouldLoopBack } = require("../shared/ab-loop-core");
+const { normalizeAbLoop, shouldLoopBack, formatTimestampMs } = require("../shared/ab-loop-core");
 const { formatCompactCount } = require("../shared/ryd-core");
+const { isTrackBlocked } = require("../shared/blocklist-core");
+const { DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
+const { DEFAULT_ADDON_PREFS } = require("../shared/settings-schema");
 const { buildMainWorldScript } = require("./ytm-main-world");
 const { createPlaylistTools } = require("./ytm-playlist-tools");
 const { createYtmLinkCard } = require("./ytm-link-card");
@@ -47,6 +50,11 @@ let currentSettings = {
   addToTopOfPlaylist: false,
   audioOutputDeviceId: "",
   eq: { enabled: false, preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  audioFx: { ...DEFAULT_AUDIO_FX },
+  hotCuesEnabled: false,
+  hotCues: {},
+  blocklist: { artists: [], tracks: [] },
+  addonPrefs: { ...DEFAULT_ADDON_PREFS },
 };
 
 // Fetch sanitized YTM settings immediately so early fetches/SponsorBlock honor saved toggles
@@ -112,6 +120,8 @@ function pushConfigToMainWorld() {
         nonStop: Boolean(currentSettings.nonStop),
         addToTopOfPlaylist: Boolean(currentSettings.addToTopOfPlaylist),
         eq: currentSettings.eq,
+        audioFx: currentSettings.audioFx,
+        addonPrefs: currentSettings.addonPrefs,
       },
       window.location.origin
     );
@@ -124,6 +134,8 @@ window.addEventListener("message", (ev) => {
   if (!msg || msg.source !== "ytm-desktop-main" || msg.nonce !== NONCE) return;
   if (msg.type === "EME_STATE") {
     ipcRenderer.send(IPC.EQ_EME_STATE, { active: Boolean(msg.active) });
+  } else if (msg.type === "STREAM_INFO" && msg.info) {
+    ipcRenderer.send(IPC.STREAM_INFO, msg.info);
   }
 });
 
@@ -366,7 +378,7 @@ function getState() {
   };
 }
 
-function showSkipToast(category, fromTime) {
+function showSkipToast(category, fromTime, manualTarget = null) {
   if (!document.body) return;
   if (!toastHost) {
     toastHost = document.createElement("div");
@@ -401,23 +413,25 @@ function showSkipToast(category, fromTime) {
   const dot = document.createElement("span");
   dot.className = "dot";
   const txt = document.createElement("span");
-  txt.textContent = `Skipped ${label}`;
-  const undoBtn = document.createElement("button");
-  undoBtn.textContent = "Undo";
-  undoBtn.addEventListener("click", () => {
+  const isManual = typeof manualTarget === "number" && Number.isFinite(manualTarget);
+  txt.textContent = isManual ? `SponsorBlock: ${label}` : `Skipped ${label}`;
+  const actionBtn = document.createElement("button");
+  actionBtn.textContent = isManual ? "Skip" : "Undo";
+  actionBtn.addEventListener("click", () => {
     const v = getPrimaryVideo();
-    if (v && Number.isFinite(fromTime)) {
-      v.currentTime = Math.max(0, fromTime);
+    if (v) {
+      if (isManual) v.currentTime = Math.max(0, manualTarget);
+      else if (Number.isFinite(fromTime)) v.currentTime = Math.max(0, fromTime);
     }
     shadow.replaceChildren();
   });
-  box.append(dot, txt, undoBtn);
+  box.append(dot, txt, actionBtn);
   shadow.append(style, box);
 
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     if (shadow) shadow.replaceChildren();
-  }, 3000);
+  }, isManual ? 5500 : 3000);
 }
 
 async function refreshSponsorBlock(videoId) {
@@ -458,8 +472,15 @@ function checkSponsorBlockSkip(video) {
   );
   if (Number.isFinite(target) && target > previousTime) {
     sbSkippedUuids.add(hit.UUID);
-    video.currentTime = target;
-    showSkipToast(hit.category, previousTime);
+    const prefs = currentSettings.addonPrefs || {};
+    if (prefs.sbAutoSkip === false) {
+      showSkipToast(hit.category, previousTime, target);
+    } else {
+      video.currentTime = target;
+      if (prefs.sbShowToast !== false) {
+        showSkipToast(hit.category, previousTime);
+      }
+    }
   }
 }
 
@@ -550,14 +571,34 @@ function renderDislikeBadge() {
       "letter-spacing:0.1px;pointer-events:auto;vertical-align:middle;" +
       "white-space:nowrap;flex-shrink:0;";
   }
-  const compact = formatCompactCount(rydVotes.dislikes);
-  if (!compact) {
+  const prefs = currentSettings.addonPrefs || {};
+  const total = rydVotes.likes + rydVotes.dislikes;
+  const ratio = total > 0 ? Math.round((rydVotes.likes / total) * 100) : 0;
+  let display = "";
+  if (prefs.rydFormat === "exact") {
+    display = rydVotes.dislikes > 0 ? rydVotes.dislikes.toLocaleString() : "";
+  } else if (prefs.rydFormat === "ratio") {
+    display = total > 0 ? `${ratio}%` : "";
+  } else {
+    display = formatCompactCount(rydVotes.dislikes);
+  }
+  if (!display) {
     badge.remove();
     return;
   }
-  badge.textContent = compact;
-  const total = rydVotes.likes + rydVotes.dislikes;
-  const ratio = total > 0 ? Math.round((rydVotes.likes / total) * 100) : 0;
+  badge.replaceChildren();
+  const txtNode = document.createElement("span");
+  txtNode.textContent = display;
+  badge.appendChild(txtNode);
+  if (prefs.rydShowRatio && total > 0) {
+    const track = document.createElement("span");
+    track.style.cssText =
+      "display:inline-block;width:32px;height:3px;border-radius:2px;background:rgba(255,255,255,0.2);overflow:hidden;margin-left:6px;vertical-align:middle;";
+    const fill = document.createElement("span");
+    fill.style.cssText = `display:block;height:100%;width:${ratio}%;background:#4ade80;`;
+    track.appendChild(fill);
+    badge.appendChild(track);
+  }
   badge.title = `${rydVotes.likes.toLocaleString()} likes · ${rydVotes.dislikes.toLocaleString()} dislikes (${ratio}% liked) — Return YouTube Dislike`;
   if (badge.parentElement !== parent || badge.previousSibling !== anchor) {
     anchor.insertAdjacentElement("afterend", badge);
@@ -718,7 +759,12 @@ let lastObservedVideoIdForSkip = null;
 let userInteractedSinceLoad = false;
 let launchAutoplayHandled = false;
 const pageLoadedAt = Date.now();
-const playlistTools = createPlaylistTools();
+const playlistTools = createPlaylistTools({
+  onTrueShuffle: (videoIds) => ipcRenderer.invoke(IPC.PLAYLIST_TRUE_SHUFFLE, videoIds),
+  onRecommend: (payload) => ipcRenderer.invoke(IPC.PLAYLIST_RECOMMEND, payload),
+});
+let abFastInterval = null;
+let sleepFadeTimer = null;
 
 // A-B Section Loop (auto-clears when track changes)
 let abLoop = { a: null, b: null, active: false };
@@ -774,7 +820,7 @@ async function refreshAudioOutputDevices() {
   } catch (_) {}
 }
 
-function showVolumeToast(percent) {
+function showCornerToast(text) {
   if (!document.body) return;
   if (!volToastHost || !volToastHost.isConnected) {
     volToastHost = document.createElement("div");
@@ -789,13 +835,17 @@ function showVolumeToast(percent) {
     document.body.appendChild(volToastHost);
   }
   const el = volToastHost.shadowRoot && volToastHost.shadowRoot.getElementById("vt");
-  if (el) el.textContent = `Volume ${percent}%`;
+  if (el) el.textContent = String(text || "");
   volToastHost.style.display = "block";
   if (volToastTimer) clearTimeout(volToastTimer);
   volToastTimer = setTimeout(() => {
     volToastTimer = null;
     if (volToastHost) volToastHost.style.display = "none";
-  }, 1100);
+  }, 1400);
+}
+
+function showVolumeToast(percent) {
+  showCornerToast(`Volume ${percent}%`);
 }
 
 function adjustVolumeBySteps(direction) {
@@ -837,7 +887,11 @@ function adjustVolumeBySteps(direction) {
 }
 
 function checkSkipDisliked() {
-  if (!currentSettings.skipDisliked) return;
+  const bl = currentSettings.blocklist || { artists: [], tracks: [] };
+  const hasBlocklist =
+    (Array.isArray(bl.artists) && bl.artists.length > 0) ||
+    (Array.isArray(bl.tracks) && bl.tracks.length > 0);
+  if (!currentSettings.skipDisliked && !hasBlocklist) return;
   const vid = lastKnownVideoId || extractVideoIdFromUrl(window.location.href);
   if (!vid) return;
   if (vid !== lastObservedVideoIdForSkip) {
@@ -850,6 +904,18 @@ function checkSkipDisliked() {
   const v = getPrimaryVideo();
   if (!v || v.paused || v.readyState === 0) return;
 
+  if (hasBlocklist) {
+    const st = getState();
+    if (st && st.type === "STATE" && isTrackBlocked(bl, st)) {
+      lastSkippedDislikedId = vid;
+      showCornerToast("Blocked track skipped");
+      const nextBtn = document.querySelector(".next-button, .ytp-next-button");
+      if (nextBtn) nextBtn.click();
+      return;
+    }
+  }
+
+  if (!currentSettings.skipDisliked) return;
   const likeRenderer = document.querySelector("ytmusic-player-bar ytmusic-like-button-renderer");
   const isDisliked =
     (likeRenderer && likeRenderer.getAttribute("like-status") === "DISLIKE") ||
@@ -1000,6 +1066,8 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
     const vid = rydVideoId || lastKnownVideoId;
     rydVideoId = null;
     if (vid) refreshReturnDislike(vid);
+  } else if (rydVotes) {
+    renderDislikeBadge();
   }
 });
 
@@ -1039,6 +1107,78 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
     setTimeout(() => sendUpdate(true), 120);
   } else if (cmd.type === "VOLUME_DELTA") {
     adjustVolumeBySteps(Number(cmd.delta) > 0 ? 1 : -1);
+  } else if (cmd.type === "MUTE_TOGGLE") {
+    const v = getPrimaryVideo();
+    if (v) {
+      v.muted = !v.muted;
+      showCornerToast(v.muted ? "Muted" : "Unmuted");
+    }
+  } else if (cmd.type === "LIKE") {
+    const btn = document.querySelector(
+      'ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button, ytmusic-player-bar ytmusic-like-button-renderer .like button, ytmusic-player-bar ytmusic-like-button-renderer [aria-label*="Like"]'
+    );
+    if (btn) btn.click();
+  } else if (cmd.type === "DISLIKE") {
+    const btn = document.querySelector(
+      'ytmusic-player-bar ytmusic-like-button-renderer #button-shape-dislike button, ytmusic-player-bar ytmusic-like-button-renderer .dislike button, ytmusic-player-bar ytmusic-like-button-renderer [aria-label*="Dislike"]'
+    );
+    if (btn) btn.click();
+  } else if (cmd.type === "SEEK_DELTA") {
+    const v = getPrimaryVideo();
+    const delta = Number(cmd.delta) || 0;
+    if (v && Number.isFinite(v.currentTime) && delta !== 0) {
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
+      v.currentTime = Math.max(0, Math.min(dur, v.currentTime + delta));
+      showCornerToast(`${delta > 0 ? "+" : ""}${delta}s`);
+    }
+    setTimeout(() => sendUpdate(true), 120);
+  } else if (cmd.type === "FADE_OUT_PAUSE") {
+    const v = getPrimaryVideo();
+    if (sleepFadeTimer) {
+      clearInterval(sleepFadeTimer);
+      sleepFadeTimer = null;
+    }
+    if (!v || v.paused) return;
+    const origVol = v.volume;
+    let step = 0;
+    const steps = 32;
+    sleepFadeTimer = setInterval(() => {
+      step += 1;
+      const frac = Math.max(0, 1 - step / steps);
+      try {
+        v.volume = Math.max(0, Math.min(1, origVol * frac));
+      } catch (_) {}
+      if (step >= steps) {
+        clearInterval(sleepFadeTimer);
+        sleepFadeTimer = null;
+        v.pause();
+        setTimeout(() => {
+          try {
+            v.volume = origVol;
+          } catch (_) {}
+          sendUpdate(true);
+        }, 120);
+      }
+    }, 95);
+  } else if (cmd.type === "TRIGGER_HOT_CUE") {
+    const v = getPrimaryVideo();
+    if (v && typeof cmd.timeSec === "number" && Number.isFinite(cmd.timeSec)) {
+      v.currentTime = Math.max(0, cmd.timeSec);
+      if (typeof cmd.speed === "number" && Number.isFinite(cmd.speed)) {
+        try {
+          v.playbackRate = clampPlaybackRate(cmd.speed);
+        } catch (_) {}
+      }
+      if (typeof cmd.preservesPitch === "boolean") {
+        try {
+          if ("preservesPitch" in v) v.preservesPitch = cmd.preservesPitch;
+          if ("webkitPreservesPitch" in v) v.webkitPreservesPitch = cmd.preservesPitch;
+        } catch (_) {}
+      }
+      if (v.paused) v.play().catch(() => {});
+      showCornerToast(`Cue #${cmd.slot ?? ""} (${formatTimestampMs(cmd.timeSec)})`);
+      setTimeout(() => sendUpdate(true), 120);
+    }
   } else if (cmd.type === "SHUFFLE") {
     const btn = document.querySelector(
       "ytmusic-player-bar .shuffle button, ytmusic-player-bar tp-yt-paper-icon-button.shuffle, ytmusic-player-bar .shuffle"
@@ -1080,6 +1220,14 @@ ipcRenderer.on(IPC.AB_LOOP_CMD, (_ev, cmd) => {
       v.currentTime = abLoop.a;
     }
     emitAbLoop();
+  } else if (cmd.action === "setCustom") {
+    const nextA = cmd.a !== undefined ? cmd.a : abLoop.a;
+    const nextB = cmd.b !== undefined ? cmd.b : abLoop.b;
+    abLoop = normalizeAbLoop({ a: nextA, b: nextB });
+    if (abLoop.active && (v.currentTime < abLoop.a || v.currentTime >= abLoop.b)) {
+      v.currentTime = abLoop.a;
+    }
+    emitAbLoop();
   }
 });
 
@@ -1116,6 +1264,62 @@ function startObservers() {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f") {
       if (playlistTools.focusFilter()) {
         ev.preventDefault();
+      }
+      return;
+    }
+    // 0-9 Hot-Cue Sampler & Pitch Pads (active only when enabled and not typing in an input)
+    if (
+      currentSettings.hotCuesEnabled &&
+      !ev.ctrlKey &&
+      !ev.metaKey &&
+      !ev.altKey &&
+      /^Digit[0-9]$/.test(ev.code || "")
+    ) {
+      const t = ev.target;
+      const tag = t && t.tagName ? t.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) {
+        return;
+      }
+      const slot = ev.code.slice(5);
+      const vid = lastKnownVideoId || extractVideoIdFromUrl(window.location.href);
+      const v = getPrimaryVideo();
+      if (!vid || !v || !Number.isFinite(v.currentTime)) return;
+
+      if (ev.shiftKey) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cue = {
+          timeSec: Number(v.currentTime.toFixed(3)),
+          speed: Number(clampPlaybackRate(v.playbackRate || 1).toFixed(2)),
+          preservesPitch: currentSettings.preservesPitch !== false,
+        };
+        if (!currentSettings.hotCues || typeof currentSettings.hotCues !== "object") {
+          currentSettings.hotCues = {};
+        }
+        currentSettings.hotCues[vid] = { ...(currentSettings.hotCues[vid] || {}), [slot]: cue };
+        ipcRenderer.invoke(IPC.HOT_CUES_SET, { videoId: vid, slot, cue }).catch(() => {});
+        showCornerToast(`Saved Cue #${slot} (${formatTimestampMs(cue.timeSec)})`);
+      } else {
+        const trackCues = currentSettings.hotCues && currentSettings.hotCues[vid];
+        const cue = trackCues && trackCues[slot];
+        if (cue && typeof cue.timeSec === "number") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          v.currentTime = Math.max(0, cue.timeSec);
+          if (typeof cue.speed === "number" && Number.isFinite(cue.speed)) {
+            try {
+              v.playbackRate = clampPlaybackRate(cue.speed);
+            } catch (_) {}
+          }
+          if (typeof cue.preservesPitch === "boolean") {
+            try {
+              if ("preservesPitch" in v) v.preservesPitch = cue.preservesPitch;
+              if ("webkitPreservesPitch" in v) v.webkitPreservesPitch = cue.preservesPitch;
+            } catch (_) {}
+          }
+          if (v.paused) v.play().catch(() => {});
+          showCornerToast(`Cue #${slot} (${formatTimestampMs(cue.timeSec)})`);
+        }
       }
     }
   }, { capture: true });
@@ -1179,6 +1383,9 @@ function startObservers() {
     if (needFadeOrVol) tickSmoothFade();
     if (needAb) tickAbLoop();
   }, 100);
+  abFastInterval = setInterval(() => {
+    if (abLoop.active) tickAbLoop();
+  }, 35);
   setTimeout(() => sendUpdate(true), 2000);
 }
 
@@ -1195,6 +1402,8 @@ window.addEventListener("pagehide", () => {
   if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
   if (volToastTimer) { clearTimeout(volToastTimer); volToastTimer = null; }
   if (fadeInterval) { clearInterval(fadeInterval); fadeInterval = null; }
+  if (abFastInterval) { clearInterval(abFastInterval); abFastInterval = null; }
+  if (sleepFadeTimer) { clearInterval(sleepFadeTimer); sleepFadeTimer = null; }
   playlistTools.destroy();
   restoreFadeVolume();
   if (lastSent && lastSent.type === "STATE") {
