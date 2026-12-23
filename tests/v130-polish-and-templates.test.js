@@ -13,6 +13,7 @@ const {
 } = require("../src/preload/ytm-main-world");
 const {
   getBuiltInCssTemplates,
+  buildCapturedSongCssTemplate,
   upsertCssTemplate,
   deleteCssTemplate,
   serializeTemplatesExport,
@@ -174,6 +175,13 @@ test("patchEditPlaylistBodyForTopInsert prepends ACTION_SET_ADD_TO_TOP only when
   };
   assert.equal(patchEditPlaylistBodyForTopInsert(removeReq, true).changed, false);
 
+  // Special system playlists (Watch Later / Liked Music) must stay untouched
+  const wlReq = {
+    playlistId: "WL",
+    actions: [{ action: "ACTION_ADD_VIDEO", addedVideoId: "dQw4w9WgXcQ" }],
+  };
+  assert.equal(patchEditPlaylistBodyForTopInsert(wlReq, true).changed, false);
+
   const script = buildMainWorldScript("nonce123", true);
   assert.doesNotThrow(() => new Function(script), "main-world script must compile cleanly");
   assert.doesNotMatch(script, /\.innerHTML\s*=/);
@@ -218,6 +226,18 @@ test("css-templates-core provides built-in preset starters, saves/deletes templa
   const ytm = pickYtmSettings(norm);
   assert.equal(ytm.addToTopOfPlaylist, true);
   assert.equal("cssTemplates" in ytm, false);
+
+  // Capturing Dynamic Album colors into a reusable CSS template
+  const captured = buildCapturedSongCssTemplate(
+    { accent: "#e066ff", bg: "#120a16", surface: "#1c1022", border: "#352040" },
+    { title: "BUTCHER VANITY */ Test", artist: "Vane Lily" }
+  );
+  assert.ok(captured);
+  assert.equal(captured.name, "BUTCHER VANITY */ Test");
+  assert.match(captured.css, /#e066ff/);
+  assert.match(captured.css, /#120a16/);
+  assert.doesNotMatch(captured.css.split("\n")[0], /VANITY \*\//, "comment must sanitize closing */");
+  assert.equal(buildCapturedSongCssTemplate(null, {}), null);
 });
 
 test("scrollable YouTube search supports up to 20 results, clean shelf copy, OBS Browser hint, and shuffle/repeat diffing", () => {

@@ -474,7 +474,7 @@ html, body {
 
 .mini-ctrl-sm.active {
   color: var(--mini-accent, #ff4545);
-  background: rgba(255, 42, 42, 0.14);
+  background: color-mix(in srgb, var(--mini-accent, #ff4545) 18%, transparent);
 }
 
 .mini-play-btn {

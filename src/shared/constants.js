@@ -68,6 +68,7 @@ const IPC = Object.freeze({
   PLAYLIST_IMPORT_OPEN: "ytm:playlist-import-open",
   CSS_TEMPLATES_EXPORT: "ytm:css-templates-export",
   CSS_TEMPLATES_IMPORT: "ytm:css-templates-import",
+  CSS_CAPTURE_DYNAMIC: "ytm:css-capture-dynamic",
 });
 
 const POPOVER_EXTERNAL_LINKS = Object.freeze({

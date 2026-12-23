@@ -337,6 +337,10 @@ html, body {
   gap: 6px;
 }
 
+.btn-row {
+  flex-wrap: wrap;
+}
+
 .text-input, .select-input, .css-area {
   width: 100%;
   background: #0d0d0d;

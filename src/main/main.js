@@ -38,6 +38,7 @@ const {
 const { extractDeepLinkFromArgv, parseDeepLinkUrl } = require("../shared/deep-link-core");
 const { formatWindowTitle, buildCleanSongUrl } = require("../shared/window-bounds-core");
 const {
+  buildCapturedSongCssTemplate,
   upsertCssTemplate,
   serializeTemplatesExport,
   parseTemplatesImport,
@@ -690,6 +691,31 @@ function registerIpcHandlers(ytmSession) {
     } catch (err) {
       return { ok: false, error: (err && err.message) || "Failed to read file" };
     }
+  });
+
+  ipcMain.handle(IPC.CSS_CAPTURE_DYNAMIC, async (ev) => {
+    if (!isTrustedUiSender(ev) || !dynamicTheme || !settingsStore) return { ok: false };
+    let palette = null;
+    if (lastPlaybackState && lastPlaybackState.artworkUrl) {
+      palette = await dynamicTheme.extractForUrl(lastPlaybackState.artworkUrl);
+    }
+    if (!palette) {
+      palette = dynamicTheme.getLastPalette();
+    }
+    if (!palette) {
+      return { ok: false, error: "Play a song with artwork first to capture its colors" };
+    }
+    const captured = buildCapturedSongCssTemplate(palette, lastPlaybackState || {});
+    if (!captured) {
+      return { ok: false, error: "Could not generate CSS for this track" };
+    }
+    const current = settingsStore.get().cssTemplates || [];
+    const { list, saved } = upsertCssTemplate(current, captured);
+    if (!saved) {
+      return { ok: false, error: "Could not save captured template" };
+    }
+    const next = applySettingsUpdate({ cssTemplates: list });
+    return { ok: true, saved, settings: next };
   });
 
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {

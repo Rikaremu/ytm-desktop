@@ -285,6 +285,7 @@ const btnLoadCssTpl = document.getElementById("btn-load-css-tpl");
 const btnDelCssTpl = document.getElementById("btn-del-css-tpl");
 const inpCssTplName = document.getElementById("inp-css-tpl-name");
 const btnSaveCssTpl = document.getElementById("btn-save-css-tpl");
+const btnCaptureSongCss = document.getElementById("btn-capture-song-css");
 const txtCss = document.getElementById("txt-css");
 const btnApplyCss = document.getElementById("btn-apply-css");
 const btnClearCss = document.getElementById("btn-clear-css");
@@ -292,6 +293,7 @@ const btnExportCssTpl = document.getElementById("btn-export-css-tpl");
 const btnImportCssTpl = document.getElementById("btn-import-css-tpl");
 const cssTplMsg = document.getElementById("css-tpl-msg");
 let cssTplMsgTimer = null;
+let lastSyncedCustomCss = null;
 
 function fmtHz(hz) {
   return hz >= 1000 ? `${hz / 1000}k` : `${hz}`;
@@ -575,8 +577,12 @@ function renderSettings() {
   for (const [id, card] of themeCards.entries()) {
     card.classList.toggle("active", settings.theme === id);
   }
-  if (document.activeElement !== txtCss) {
-    txtCss.value = settings.customCss || "";
+  const nextCustomCss = settings.customCss || "";
+  if (nextCustomCss !== lastSyncedCustomCss) {
+    lastSyncedCustomCss = nextCustomCss;
+    if (document.activeElement !== txtCss) {
+      txtCss.value = nextCustomCss;
+    }
   }
   renderCssTemplates();
 
@@ -1170,7 +1176,8 @@ btnSaveCssTpl.addEventListener("click", async () => {
     savedId = `tpl_${slug}_${Date.now().toString(36)}`;
     current.push({ id: savedId, name, css, updatedAt: Date.now() });
   }
-  await savePatch({ cssTemplates: current, customCss: css });
+  const bounded = current.slice(-30);
+  await savePatch({ cssTemplates: bounded, customCss: css });
   renderCssTemplates(savedId);
   showCssTplStatus(`Saved & applied "${name}".`);
 });
@@ -1184,6 +1191,27 @@ btnDelCssTpl.addEventListener("click", async () => {
   await savePatch({ cssTemplates: next });
   renderCssTemplates("");
   showCssTplStatus(hit ? `Deleted "${hit.name}".` : "Template deleted.");
+});
+
+btnCaptureSongCss.addEventListener("click", async () => {
+  btnCaptureSongCss.disabled = true;
+  try {
+    const res = await window.popoverApi.captureDynamicCss().catch(() => null);
+    if (res && res.ok && res.saved) {
+      if (res.settings) {
+        settings = res.settings;
+        renderSettings();
+      }
+      txtCss.value = res.saved.css;
+      inpCssTplName.value = res.saved.name;
+      renderCssTemplates(res.saved.id);
+      showCssTplStatus(`Saved "${res.saved.name}" — click Apply CSS to lock these colors.`);
+    } else {
+      showCssTplStatus((res && res.error) || "Could not capture current song colors.");
+    }
+  } finally {
+    btnCaptureSongCss.disabled = false;
+  }
 });
 
 btnExportCssTpl.addEventListener("click", async () => {

@@ -981,7 +981,12 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     heading.textContent = "More from YouTube";
     const subhead = document.createElement("span");
     subhead.className = "subhead";
-    subhead.textContent = items.length > 5 ? `${items.length} videos · scroll for more` : `${items.length} videos`;
+    subhead.textContent =
+      items.length === 1
+        ? "1 video"
+        : items.length > 5
+          ? `${items.length} videos · scroll for more`
+          : `${items.length} videos`;
     topLeft.append(badge, heading, subhead);
 
     const toggleBtn = document.createElement("button");

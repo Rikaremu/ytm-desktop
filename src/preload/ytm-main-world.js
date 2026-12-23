@@ -165,6 +165,10 @@ function patchEditPlaylistBodyForTopInsert(reqJson, enabled) {
   if (!enabled || !reqJson || !Array.isArray(reqJson.actions) || reqJson.actions.length === 0) {
     return { body: reqJson, changed: false };
   }
+  var pid = typeof reqJson.playlistId === "string" ? reqJson.playlistId.trim().toUpperCase() : "";
+  if (pid === "WL" || pid === "LL" || pid === "LM") {
+    return { body: reqJson, changed: false };
+  }
   var hasAdd = false;
   var hasTopAction = false;
   for (var i = 0; i < reqJson.actions.length; i++) {
@@ -265,12 +269,13 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
               epHeaders.delete("content-encoding");
               epHeaders.delete("content-length");
               epHeaders.set("content-type", "application/json");
-              return origFetch.call(window, url, {
+              const epRes = await origFetch.call(window, url, {
                 method: (init && init.method) || (input && typeof input !== "string" && input.method) || "POST",
                 headers: epHeaders,
                 body: JSON.stringify(patched.body),
                 credentials: (init && init.credentials) || (input && typeof input !== "string" && input.credentials) || "include",
               });
+              if (epRes && epRes.ok) return epRes;
             }
           } catch (_) {}
           return origFetch.apply(this, arguments);

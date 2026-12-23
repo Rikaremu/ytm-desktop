@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld("popoverApi", {
   openPlaylistUrl: (url) => ipcRenderer.invoke(IPC.PLAYLIST_IMPORT_OPEN, url),
   exportCssTemplates: () => ipcRenderer.invoke(IPC.CSS_TEMPLATES_EXPORT),
   importCssTemplates: () => ipcRenderer.invoke(IPC.CSS_TEMPLATES_IMPORT),
+  captureDynamicCss: () => ipcRenderer.invoke(IPC.CSS_CAPTURE_DYNAMIC),
   getAbLoop: () => ipcRenderer.invoke(IPC.AB_LOOP_GET),
   sendAbLoopCmd: (cmd) => ipcRenderer.send(IPC.AB_LOOP_CMD, cmd),
   openYoutubeQuery: (input) => ipcRenderer.invoke(IPC.OPEN_YT_QUERY, input),

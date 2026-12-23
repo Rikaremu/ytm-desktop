@@ -378,7 +378,7 @@ function createBridgeManager({
         stopTunnelPoll();
         return;
       }
-      if (status.tunnelUrl) {
+      if (status.tunnelUrl || status.tunnelStatus === "error") {
         stopTunnelPoll();
         return;
       }

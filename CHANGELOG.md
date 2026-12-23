@@ -5,10 +5,11 @@
 ### Fixed
 - **Smooth Real-Time Progress Bars (OBS Overlay, Mini-Player & Synced Lyrics):** Fixed backward/forward jitter on the OBS Browser Source overlay (which previously reset its elapsed timer on every 1.2s poll) and added a shared monotonic `createProgressSmoother()` + `requestAnimationFrame` `scaleX()` renderer across the OBS overlay, Mini-Player, and synced Lyrics drawer. Progress bars now move as a smooth 60fps line and only snap on track changes, pause/resume, playback speed changes, or real seeks (`> 1.25s`).
 - **UI Copy & OBS Setup Hint Polish:** Replaced the verbose `"Niche & non-music uploads playable right here"` subtitle on the **More from YouTube** shelf with a clean video count, and added explicit OBS Browser Source setup instructions (`Sources → + → Browser`, paste Overlay URL, recommended `420 × 110`) right inside Settings.
+- **Avoid Extra Cloudflare Rate-Limit Retries:** Stopped the bridge tunnel poller immediately when Cloudflare reports a tunnel error (such as HTTP 429 rate-limiting) instead of firing an extra `TUNNEL_ON` retry into the cooldown window.
 
 ### Added
 - **Add Songs to Top of Playlist:** Added an opt-in **Add Songs to Top of Playlist** toggle in Settings → Playback that prepends YouTube's native `ACTION_SET_ADD_TO_TOP` action when saving songs to a playlist so newly added tracks land at the top.
-- **Custom CSS Templates (+ Built-in Theme Starters):** Added a template manager in Settings → Themes to save, name, switch, delete, and export/import (`.json` / `.css`) Custom CSS snippets, including the built-in theme presets (`Pure OLED`, `Emerald Dark`, `Midnight Blue`, plus a blank starter) ready to load and customize.
+- **Custom CSS Templates (+ Built-in Theme Starters & Save Current Song Colors):** Added a template manager in Settings → Themes to save, name, switch, delete, and export/import (`.json` / `.css`) Custom CSS snippets, including the built-in theme presets (`Pure OLED`, `Emerald Dark`, `Midnight Blue`, plus a blank starter) and a 1-click **Save Current Song Colors** button to capture the active song's auto-adjusted Dynamic Album palette as a reusable template.
 - **Scrollable "More from YouTube" Results:** Raised YouTube search results from 5 to up to 20 matches inside a compact scrollable container on `/search?q=...` so extra-niche uploads are easy to find without cluttering the page.
 - **Mini-Player Shuffle & Repeat/Loop Controls:** Added Shuffle and Repeat (`Off` / `All` / `One`) buttons directly to the Mini-Player, synced live with YouTube Music's player bar.
 

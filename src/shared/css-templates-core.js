@@ -1,6 +1,7 @@
 "use strict";
 
 const { THEME_PRESETS } = require("./constants");
+const { buildDynamicThemeCss } = require("./theme-color-core");
 
 const MAX_TEMPLATES = 30;
 const MAX_NAME_LEN = 48;
@@ -163,9 +164,22 @@ function parseTemplatesImport(rawText) {
   }
 }
 
+function buildCapturedSongCssTemplate(palette, trackInfo = {}) {
+  const rawCss = buildDynamicThemeCss(palette);
+  if (!rawCss || !rawCss.trim()) return null;
+  const title = typeof trackInfo.title === "string" ? trackInfo.title.trim() : "";
+  const artist = typeof trackInfo.artist === "string" ? trackInfo.artist.trim() : "";
+  const safeComment = (str) => str.replace(/\*\//g, "* /").replace(/[\r\n]+/g, " ").trim();
+  const label = title ? (artist ? `${safeComment(title)} — ${safeComment(artist)}` : safeComment(title)) : "Current Song";
+  const name = (title || "Dynamic Album Palette").slice(0, MAX_NAME_LEN);
+  const css = `/* Captured from ${label} (accent ${palette.accent}) */\n${dedentCss(rawCss)}`;
+  return { name, css };
+}
+
 module.exports = {
   MAX_TEMPLATES,
   getBuiltInCssTemplates,
+  buildCapturedSongCssTemplate,
   normalizeCssTemplates,
   upsertCssTemplate,
   deleteCssTemplate,
