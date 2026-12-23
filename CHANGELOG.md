@@ -1,6 +1,6 @@
 # YTM Desktop by Rika Changelog
 
-## Date: 2026-12-23 (v1.3.2 — ytm-rpc v1.5.0 Bridge, Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
+## Date: 2026-12-23 (v1.4.0 — ytm-rpc v1.5.0 Bridge, Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
 
 ### Bundled Companion Bridge (`ytm-rpc` v1.5.0)
 - **Upgraded Bundled `ytm_bridge.exe` Runtime to `ytm-rpc` v1.5.0:** Includes automatic Master-to-Slave failover, the false-429 checksum hotfix (`v1.4.2.1`), 10-minute idle paused-presence auto-timeout, Listen Along ambient blurred artwork backdrop with improved contrast, background-tab drift sync (`1500ms`), and one-click Resync (`R`) + listener keyboard shortcuts (`M`/`V`/`R`/`1–6`).
