@@ -83,14 +83,29 @@ ytm-desktop/
 
 ## Planned
 
+### Planned for `v1.3.2`
+- **Fix `(!)` Thumbnails on Non-Music Playlist Rows:** Replace YouTube Music's `(!)` error placeholder on unplayable/non-music playlist rows with their real YouTube thumbnail and hover play icon.
+- **Listen Along "Warming Up Link…" DNS Check:** Poll Cloudflare DoH until a brand-new `*.trycloudflare.com` hostname resolves before revealing the clickable link so friends never hit premature `"Server not found"` (`NXDOMAIN`) caching.
 - **Precision A–B Section Loop (Milliseconds + Manual Input):** Show millisecond precision (`mm:ss.mmm`) for A/B points and allow typing custom start/end timestamps directly (in addition to `Set A` / `Set B` / `Clear`).
-- **Custom Playback Speed & Sleep Timer Inputs:** Allow typing arbitrary custom playback rates (beyond the `0.5×`–`2.0×` slider, up to Chromium's supported range) and custom sleep timer durations instead of only preset buttons.
+- **Custom Playback Speed & Sleep Timer Options:** Allow typing arbitrary custom playback rates (beyond the `0.5×`–`2.0×` slider, up to Chromium's supported range) plus custom sleep timer minutes (`1–480m`), **After N tracks**, optional fade-out before pausing, and **Pause** vs. **Quit app** actions.
 - **Volume Booster (Up to 1000%):** Opt-in sound booster above 100% via Web Audio `GainNode` (DRM/EME-aware like the 10-band equalizer, with a soft limiter option to avoid harsh clipping).
-- **Expanded Audio FX Rack (Equalizer Tab):** Fill out the Equalizer tab with optional DRM-aware Web Audio effects — Reverb (room size & wet/dry mix), De-esser, Compressor / Loudness Limiter, Stereo Width / Mono downmix, and savable FX presets.
+- **Expanded Audio FX Rack (Equalizer Tab):** Fill out the Equalizer tab with optional DRM-aware Web Audio effects — Reverb (room size & wet/dry mix), De-esser, Compressor / Loudness Limiter, Stereo Width / Mono downmix, Skip Dead Silence, and savable FX presets.
 - **0–9 Hot-Cue Sampler & Pitch Pads:** Assign number keys `0–9` to custom timestamps in a track (with optional per-cue pitch/speed changes) to jump, trigger, and remix song sections live.
 - **Dedicated Settings for Built-in Addons:** Add expandable configuration panels for integrated enhancements (SponsorBlock skip modes/toasts/categories, Return YouTube Dislike display format & like-ratio bar, Adblocker filter refresh/status, YouTube NonStop options) rather than just simple on/off toggles.
 - **True Playlist Shuffler:** Real Fisher–Yates full-playlist shuffle (instead of YouTube Music's weighted/partial shuffle that repeats the same subset of tracks).
+- **Playlist Duplicate Detector & Cleaner:** Flag duplicate songs right inside the Playlist Tools bar (filter duplicates chip + optional 1-click remove).
 - **Playlist-Based Song Recommender / Discovery Shuffle:** Scan the tracks in a playlist and suggest or shuffle fresh related songs (e.g. via Last.fm / ListenBrainz / MusicBrainz similar-track lookups or YouTube Music radio seeds).
+- **Cross-Platform Link Lookup (Spotify / SoundCloud / Apple Music / Bandcamp):** Paste links from Spotify, SoundCloud, Apple Music, or Bandcamp into the search bar to look up public metadata (oEmbed / Open Graph) and show an instant **`▶ Play Match in YTM`** preview card.
+- **Artist / Track Blocklist ("Trash Bin"):** Permanently auto-skip specific artists or tracks you never want in mixes or autoplay.
+- **Resume Last Track & Timestamp on Reopen:** Remember the last played song and exact position across restarts.
+- **Expanded Custom Global Hotkeys:** Add bindable system-wide shortcuts for Volume Up/Down, Mute, Like/Dislike, Seek ±10s, Toggle Mini-Player, Toggle Lyrics, and Set A / Set B Loop.
+- **Full Settings Backup / Restore & Safe Client Migration:** Export/import all settings, EQ/FX presets, Custom CSS templates, and hotkeys (excluding auth tokens/passwords by default), plus safe settings/CSS import from Pear Desktop (`th-ch/youtube-music`).
+- **Lyrics Romanization (JP/KR/etc.):** Optional romaji / romanized line under Japanese, Korean, and non-Latin lyrics in the Lyrics drawer.
+- **Audio Stream Info ("Stats for Nerds" Lite):** Compact stream info readout (codec/format like Opus `251` vs. AAC `141`, sample rate, loudness normalization).
+- **Song-Only / Hide Video Mode & Clean UI Toggles:** Optional toggles to prefer audio-only view / hide video, lock the sidebar compact, frost/blur the top nav bar, or hide Podcasts/clutter shelves on Home.
+- **Auto-Pause on Lock Screen (`Win+L`) & Fullscreen Focus Mode (`F11`):** Optional auto-pause on Windows lock screen and clean fullscreen listening mode.
+
+### Future
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
