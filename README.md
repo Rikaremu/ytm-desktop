@@ -84,7 +84,11 @@ ytm-desktop/
 ## Planned
 
 - **Precision A–B Section Loop (Milliseconds + Manual Input):** Show millisecond precision (`mm:ss.mmm`) for A/B points and allow typing custom start/end timestamps directly (in addition to `Set A` / `Set B` / `Clear`).
+- **Custom Playback Speed & Sleep Timer Inputs:** Allow typing arbitrary custom playback rates (beyond the `0.5×`–`2.0×` slider, up to Chromium's supported range) and custom sleep timer durations instead of only preset buttons.
 - **Volume Booster (Up to 1000%):** Opt-in sound booster above 100% via Web Audio `GainNode` (DRM/EME-aware like the 10-band equalizer, with a soft limiter option to avoid harsh clipping).
+- **Expanded Audio FX Rack (Equalizer Tab):** Fill out the Equalizer tab with optional DRM-aware Web Audio effects — Reverb (room size & wet/dry mix), De-esser, Compressor / Loudness Limiter, Stereo Width / Mono downmix, and savable FX presets.
+- **0–9 Hot-Cue Sampler & Pitch Pads:** Assign number keys `0–9` to custom timestamps in a track (with optional per-cue pitch/speed changes) to jump, trigger, and remix song sections live.
+- **Dedicated Settings for Built-in Addons:** Add expandable configuration panels for integrated enhancements (SponsorBlock skip modes/toasts/categories, Return YouTube Dislike display format & like-ratio bar, Adblocker filter refresh/status, YouTube NonStop options) rather than just simple on/off toggles.
 - **True Playlist Shuffler:** Real Fisher–Yates full-playlist shuffle (instead of YouTube Music's weighted/partial shuffle that repeats the same subset of tracks).
 - **Playlist-Based Song Recommender / Discovery Shuffle:** Scan the tracks in a playlist and suggest or shuffle fresh related songs (e.g. via Last.fm / ListenBrainz / MusicBrainz similar-track lookups or YouTube Music radio seeds).
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
