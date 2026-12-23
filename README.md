@@ -83,6 +83,10 @@ ytm-desktop/
 
 ## Planned
 
+- **Precision A–B Section Loop (Milliseconds + Manual Input):** Show millisecond precision (`mm:ss.mmm`) for A/B points and allow typing custom start/end timestamps directly (in addition to `Set A` / `Set B` / `Clear`).
+- **Volume Booster (Up to 1000%):** Opt-in sound booster above 100% via Web Audio `GainNode` (DRM/EME-aware like the 10-band equalizer, with a soft limiter option to avoid harsh clipping).
+- **True Playlist Shuffler:** Real Fisher–Yates full-playlist shuffle (instead of YouTube Music's weighted/partial shuffle that repeats the same subset of tracks).
+- **Playlist-Based Song Recommender / Discovery Shuffle:** Scan the tracks in a playlist and suggest or shuffle fresh related songs (e.g. via Last.fm / ListenBrainz / MusicBrainz similar-track lookups or YouTube Music radio seeds).
 - **Linux Support:** AppImage / `.deb` builds, Linux `ytm_bridge` binary, on-demand Linux `cloudflared`, and native MPRIS media controls.
 
 ## Contributing
