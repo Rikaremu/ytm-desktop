@@ -7,6 +7,16 @@ const MAX_TEMPLATES = 30;
 const MAX_NAME_LEN = 48;
 const MAX_CSS_LEN = 65536;
 
+// Strips @import rules and remote url(https://...) / url(//...) references to prevent
+// untrusted Custom CSS from exfiltrating authenticated YouTube Music DOM data.
+function sanitizeCustomCss(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .slice(0, MAX_CSS_LEN)
+    .replace(/@import\b[^;{}]*(?:;|$)/gi, "/* blocked @import */")
+    .replace(/url\s*\(\s*(?:['"]\s*)?(?:https?:|\/\/)[^)]*\)/gi, "none /* blocked external url */");
+}
+
 const YTM_STARTER_CSS = `/* Starter template — customize YouTube Music colors & layout */
 html, body, ytmusic-app, ytmusic-app-layout, #browse-page, ytmusic-player-page {
   background: #0d0d10 !important;
@@ -73,7 +83,7 @@ function normalizeCssTemplates(raw) {
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
     const name = typeof item.name === "string" ? item.name.trim().slice(0, MAX_NAME_LEN) : "";
-    const css = typeof item.css === "string" ? item.css.slice(0, MAX_CSS_LEN) : "";
+    const css = typeof item.css === "string" ? sanitizeCustomCss(item.css) : "";
     if (!name || !css.trim()) continue;
     const rawId = typeof item.id === "string" ? item.id.trim().slice(0, 64) : "";
     const id = rawId && !rawId.startsWith("builtin:") ? rawId : `tpl_${out.length + 1}_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24)}`;
@@ -92,7 +102,7 @@ function normalizeCssTemplates(raw) {
 
 function upsertCssTemplate(list, { name, css }, nowMs = Date.now()) {
   const cleanName = typeof name === "string" ? name.trim().slice(0, MAX_NAME_LEN) : "";
-  const cleanCss = typeof css === "string" ? css.slice(0, MAX_CSS_LEN) : "";
+  const cleanCss = typeof css === "string" ? sanitizeCustomCss(css) : "";
   const current = normalizeCssTemplates(list);
   if (!cleanName || !cleanCss.trim()) return { list: current, saved: null };
 
@@ -137,7 +147,7 @@ function parseTemplatesImport(rawText) {
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
     return {
       ok: true,
-      templates: [{ name: "Imported CSS", css: rawText.slice(0, MAX_CSS_LEN) }],
+      templates: [{ name: "Imported CSS", css: sanitizeCustomCss(rawText) }],
     };
   }
   try {
@@ -154,7 +164,7 @@ function parseTemplatesImport(rawText) {
       .filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() && typeof x.css === "string" && x.css.trim())
       .map((x) => ({
         name: x.name.trim().slice(0, MAX_NAME_LEN),
-        css: x.css.slice(0, MAX_CSS_LEN),
+        css: sanitizeCustomCss(x.css),
       }))
       .slice(0, MAX_TEMPLATES);
     if (valid.length === 0) return { ok: false, error: "No valid CSS templates found in file", templates: [] };
@@ -178,6 +188,7 @@ function buildCapturedSongCssTemplate(palette, trackInfo = {}) {
 
 module.exports = {
   MAX_TEMPLATES,
+  sanitizeCustomCss,
   getBuiltInCssTemplates,
   buildCapturedSongCssTemplate,
   normalizeCssTemplates,

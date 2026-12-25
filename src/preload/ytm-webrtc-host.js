@@ -6,6 +6,22 @@
 const RTC_HOST_ICE = {
   iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }],
 };
+const MAX_HOST_PEERS = 8;
+const MAX_PEER_ID_LEN = 128;
+const MAX_SDP_LEN = 32768;
+const MAX_CANDIDATE_LEN = 512;
+const DISALLOWED_ICE_ADDR_RE = /\s(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|::1|::)\s+\d+\s+typ\s+/i;
+
+function isValidPeerId(id) {
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_PEER_ID_LEN;
+}
+
+function isSafeIceCandidate(cand) {
+  if (!cand || typeof cand !== "object") return false;
+  if (typeof cand.candidate !== "string" || cand.candidate.length > MAX_CANDIDATE_LEN) return false;
+  if (DISALLOWED_ICE_ADDR_RE.test(cand.candidate)) return false;
+  return true;
+}
 
 function sanitizeRtcBitrate(val) {
   const n = Number(val);
@@ -383,12 +399,14 @@ function createWebRtcHost({
   }
 
   function handleAssign(peerId) {
-    if (!peerId || !RTCPeerConnectionCtor) return;
+    if (!isValidPeerId(peerId) || !RTCPeerConnectionCtor) return;
     if (rtcHostPcs.has(peerId)) {
       try {
         rtcHostPcs.get(peerId).close();
       } catch (_) {}
       rtcHostPcs.delete(peerId);
+    } else if (rtcHostPcs.size >= MAX_HOST_PEERS) {
+      return;
     }
     const { stream, error } = getHostAudioStream(rtcHostPcs.size === 0);
     if (!stream) {
@@ -473,9 +491,19 @@ function createWebRtcHost({
   }
 
   function handleSignal(fromId, sig) {
+    if (!isValidPeerId(fromId)) return;
     const pc = rtcHostPcs.get(fromId);
-    if (!pc || !sig) return;
+    if (!pc || !sig || typeof sig !== "object") return;
     if (sig.sdp && sig.sdp.type === "answer") {
+      if (pc._remoteSet) return;
+      if (
+        typeof sig.sdp.sdp !== "string" ||
+        sig.sdp.sdp.length === 0 ||
+        sig.sdp.sdp.length > MAX_SDP_LEN ||
+        !sig.sdp.sdp.startsWith("v=0")
+      ) {
+        return;
+      }
       const mungedAns = {
         type: "answer",
         sdp: enableHiFiOpus(sig.sdp.sdp, rtcBitrateKbps * 1000),
@@ -485,6 +513,7 @@ function createWebRtcHost({
       Promise.resolve(pc.setRemoteDescription(wrapDesc(mungedAns)))
         .catch(() => pc.setRemoteDescription(wrapDesc(sig.sdp)))
         .then(() => {
+          if (rtcHostPcs.get(fromId) !== pc) return;
           pc._remoteSet = true;
           applyHostSenderBitrate(pc);
           if (pc._pendingIce && pc._pendingIce.length) {
@@ -496,6 +525,7 @@ function createWebRtcHost({
         })
         .catch(() => {});
     } else if (sig.candidate) {
+      if (!isSafeIceCandidate(sig.candidate)) return;
       const wrapCand = (c) => (RTCIceCandidateCtor ? new RTCIceCandidateCtor(c) : c);
       if (pc._remoteSet) {
         Promise.resolve(pc.addIceCandidate(wrapCand(sig.candidate))).catch(() => {});

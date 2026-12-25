@@ -49,6 +49,15 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
   // YouTube search results inside YTM search dropdown (#suggestion-list)
   const DROPDOWN_HOST_ID = "ytm-desktop-yt-dropdown";
   const SHELF_HOST_ID = "ytm-desktop-yt-search-shelf";
+  const closedShadows = new WeakMap();
+  function getOrAttachClosedShadow(el) {
+    let r = closedShadows.get(el);
+    if (!r) {
+      r = el.attachShadow({ mode: "closed" });
+      closedShadows.set(el, r);
+    }
+    return r;
+  }
   let dropdownTimer = null;
   let dropdownToken = 0;
   let lastDropdownQuery = "";
@@ -600,7 +609,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     if (!ddHost) {
       ddHost = document.createElement("div");
       ddHost.id = DROPDOWN_HOST_ID;
-      ddHost.attachShadow({ mode: "open" });
+      getOrAttachClosedShadow(ddHost);
     }
 
     if (useInline) {
@@ -624,7 +633,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       }
     }
 
-    const root = ddHost.shadowRoot;
+    const root = closedShadows.get(ddHost);
     if (!root) return;
     root.replaceChildren();
 
@@ -881,13 +890,13 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
       shelf = document.createElement("div");
       shelf.id = SHELF_HOST_ID;
       shelf.style.cssText = "display:block;width:100%;max-width:860px;margin:0 0 20px 0;box-sizing:border-box;";
-      shelf.attachShadow({ mode: "open" });
+      getOrAttachClosedShadow(shelf);
       container.prepend(shelf);
     } else if (container.firstElementChild !== shelf) {
       container.prepend(shelf);
     }
 
-    const root = shelf.shadowRoot;
+    const root = closedShadows.get(shelf);
     if (!root) return;
     root.replaceChildren();
 
@@ -1296,6 +1305,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     document.addEventListener(
       "input",
       (ev) => {
+        if (!ev.isTrusted) return;
         if (isSearchBoxInput(ev.target)) {
           onSearchInputValue(ev.target.value);
         }
@@ -1306,7 +1316,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     document.addEventListener(
       "paste",
       (ev) => {
-        if (!isSearchBoxInput(ev.target)) return;
+        if (!ev.isTrusted || !isSearchBoxInput(ev.target)) return;
         const target = ev.target;
         setTimeout(() => onSearchInputValue(target.value), 0);
       },
@@ -1316,6 +1326,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     document.addEventListener(
       "focusin",
       (ev) => {
+        if (!ev.isTrusted) return;
         if (isSearchBoxInput(ev.target) && ev.target.value && !parseSupportedLinkUrl(ev.target.value)) {
           scheduleDropdownSearch(ev.target.value);
         }
@@ -1337,6 +1348,7 @@ function createYtmLinkCard({ resolveLink, searchYoutube, openInBrowser, navigate
     document.addEventListener(
       "keydown",
       (ev) => {
+        if (!ev.isTrusted) return;
         if (ev.key === "Escape") {
           cancelDropdownSearch();
           if (mode !== "hidden") hide();

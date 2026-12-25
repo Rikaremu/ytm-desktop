@@ -24,7 +24,15 @@ function isNewerVersion(current, candidate) {
 
 function isAllowedReleaseUrl(rawUrl) {
   if (typeof rawUrl !== "string") return false;
-  return rawUrl.startsWith(RELEASES_PAGE_PREFIX);
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== "https:") return false;
+    if (u.hostname.toLowerCase() !== "github.com") return false;
+    if (u.port || u.username || u.password) return false;
+    return u.pathname.startsWith(`/${REPO_SLUG}/releases/`);
+  } catch (_) {
+    return false;
+  }
 }
 
 function parseAssetDigest(raw) {

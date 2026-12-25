@@ -15,6 +15,24 @@ const AUTH_HEADER_URL_FILTERS = Object.freeze([
   "https://music.youtube.com/signin*",
 ]);
 
+const ALLOWED_YTM_NAV_HOSTS = new Set([
+  "music.youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtube.com",
+  "youtu.be",
+  "www.google.com",
+  "policies.google.com",
+  "support.google.com",
+  ...GOOGLE_AUTH_HOSTS,
+]);
+
+const ALLOWED_YTM_PERMISSIONS = new Set([
+  "mediaKeySystem",
+  "fullscreen",
+  "clipboard-sanitized-write",
+]);
+
 function isGoogleAuthUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return false;
   try {
@@ -22,6 +40,7 @@ function isGoogleAuthUrl(rawUrl) {
     if (parsed.protocol !== "https:") return false;
     const host = parsed.hostname.toLowerCase();
     if (AUTH_HOST_SET.has(host)) return true;
+    if (host.startsWith("accounts.google.")) return true;
     if (
       (host === "www.youtube.com" || host === "music.youtube.com") &&
       parsed.pathname.toLowerCase().startsWith("/signin")
@@ -65,10 +84,11 @@ function classifyWindowOpenUrl(rawUrl) {
   } catch (_) {
     return "deny";
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+  if (parsed.protocol !== "https:") {
     return "deny";
   }
-  if (parsed.protocol === "https:" && AUTH_HOST_SET.has(parsed.hostname.toLowerCase())) {
+  const host = parsed.hostname.toLowerCase();
+  if (AUTH_HOST_SET.has(host) || host.startsWith("accounts.google.")) {
     return "auth";
   }
   return "external";
@@ -78,9 +98,37 @@ function isAllowedNavigationUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return false;
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_YTM_NAV_HOSTS.has(host)) return true;
+    if (host.startsWith("accounts.google.")) return true;
+    return false;
   } catch (_) {
     return false;
+  }
+}
+
+function isAllowedYtmPermission(permission, originUrl) {
+  if (!ALLOWED_YTM_PERMISSIONS.has(permission)) return false;
+  if (typeof originUrl !== "string") return false;
+  try {
+    const u = new URL(originUrl);
+    return (
+      u.protocol === "https:" &&
+      (u.hostname === "music.youtube.com" || u.hostname === "www.youtube.com")
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function applyDefaultSessionHardening(defaultSession) {
+  if (!defaultSession) return;
+  if (typeof defaultSession.setPermissionRequestHandler === "function") {
+    defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
+  }
+  if (typeof defaultSession.setPermissionCheckHandler === "function") {
+    defaultSession.setPermissionCheckHandler(() => false);
   }
 }
 
@@ -93,6 +141,31 @@ function applySessionHardening(ytmSession, ytmWebContents, { openExternal }) {
       });
     }
   );
+
+  // Deny all browser permissions by default (camera, mic, geolocation, clipboard-read, HID/USB/serial)
+  // except Widevine EME (mediaKeySystem), fullscreen, and sanitized clipboard write on YouTube origins.
+  if (typeof ytmSession.setPermissionRequestHandler === "function") {
+    ytmSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const origin = (details && details.requestingUrl) || (wc && !wc.isDestroyed() ? wc.getURL() : "");
+      callback(isAllowedYtmPermission(permission, origin));
+    });
+  }
+  if (typeof ytmSession.setPermissionCheckHandler === "function") {
+    ytmSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
+      isAllowedYtmPermission(permission, requestingOrigin)
+    );
+  }
+
+  // Rate-limit external browser launches so a hostile page cannot tab-bomb the user
+  let extOpenTimestamps = [];
+  function safeOpenExternal(url) {
+    if (typeof openExternal !== "function") return;
+    const now = Date.now();
+    extOpenTimestamps = extOpenTimestamps.filter((t) => now - t < 5000);
+    if (extOpenTimestamps.length >= 3) return;
+    extOpenTimestamps.push(now);
+    openExternal(url);
+  }
 
   function handleWindowOpen({ url }) {
     const action = classifyWindowOpenUrl(url);
@@ -113,16 +186,19 @@ function applySessionHardening(ytmSession, ytmWebContents, { openExternal }) {
         },
       };
     }
-    if (action === "external" && typeof openExternal === "function") {
-      openExternal(url);
+    if (action === "external") {
+      safeOpenExternal(url);
     }
     return { action: "deny" };
   }
 
-  function guardNavigation(webContents) {
+  function guardWebContents(webContents) {
     webContents.on("will-navigate", (ev, url) => {
       if (!isAllowedNavigationUrl(url)) {
         ev.preventDefault();
+        if (classifyWindowOpenUrl(url) === "external") {
+          safeOpenExternal(url);
+        }
       }
     });
     webContents.on("will-redirect", (ev, url) => {
@@ -130,15 +206,15 @@ function applySessionHardening(ytmSession, ytmWebContents, { openExternal }) {
         ev.preventDefault();
       }
     });
+    webContents.setWindowOpenHandler(handleWindowOpen);
+    webContents.on("did-create-window", (childWin) => {
+      if (childWin && childWin.webContents) {
+        guardWebContents(childWin.webContents);
+      }
+    });
   }
 
-  guardNavigation(ytmWebContents);
-  ytmWebContents.setWindowOpenHandler(handleWindowOpen);
-
-  ytmWebContents.on("did-create-window", (childWin) => {
-    guardNavigation(childWin.webContents);
-    childWin.webContents.setWindowOpenHandler(handleWindowOpen);
-  });
+  guardWebContents(ytmWebContents);
 
   return { firefoxAuthUa: FIREFOX_AUTH_UA };
 }
@@ -150,5 +226,7 @@ module.exports = {
   sanitizeRequestHeadersForUrl,
   classifyWindowOpenUrl,
   isAllowedNavigationUrl,
+  isAllowedYtmPermission,
+  applyDefaultSessionHardening,
   applySessionHardening,
 };

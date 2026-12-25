@@ -305,7 +305,7 @@ function createPlaylistTools({ onTrueShuffle, onRecommend, getPlayMap } = {}) {
     host = document.createElement("div");
     host.id = "ytm-desktop-playlist-tools";
     host.style.cssText = "display:block;margin:8px 0 12px;";
-    shadow = host.attachShadow({ mode: "open" });
+    shadow = host.attachShadow({ mode: "closed" });
 
     const style = document.createElement("style");
     style.textContent = `

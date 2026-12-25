@@ -191,6 +191,20 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     window.__ytmDesktopMainWorldInstalled = true;
 
     const NONCE = ${JSON.stringify(nonce)};
+    // Establish a private MessageChannel once at document_start so page scripts can never
+    // steal NONCE or spoof CONFIG / EME_STATE / STREAM_INFO messages over window.postMessage.
+    const __privChannel = new MessageChannel();
+    const __privPort = __privChannel.port1;
+    const __privPost = MessagePort.prototype.postMessage.bind(__privPort);
+    __privPort.start();
+    try {
+      window.postMessage(
+        { source: "ytm-desktop-main", nonce: NONCE, type: "PORT_INIT" },
+        window.location.origin,
+        [__privChannel.port2]
+      );
+    } catch (_) {}
+
     const AD_KEYS = ["adPlacements", "playerAds", "adSlots", "adBreakHeartbeatParams"];
     const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
     const PLAYER_URL_RE = /\\/youtubei\\/v1\\/(?:player|next)(?:\\?|$)/i;
@@ -256,22 +270,17 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
         const loudness = audioCfg && Number.isFinite(Number(audioCfg.loudnessDb))
           ? Number(audioCfg.loudnessDb)
           : null;
-        window.postMessage(
-          {
-            source: "ytm-desktop-main",
-            nonce: NONCE,
-            type: "STREAM_INFO",
-            info: {
-              videoId: typeof vd.videoId === "string" ? vd.videoId : "",
-              itag: Number(fmt.itag) || 0,
-              codec: rawCodec,
-              bitrateKbps: Math.round((Number(fmt.bitrate || fmt.averageBitrate) || 0) / 1000),
-              sampleRate: Number(fmt.audioSampleRate) || 0,
-              loudnessDb: loudness,
-            },
+        __privPost({
+          type: "STREAM_INFO",
+          info: {
+            videoId: typeof vd.videoId === "string" ? vd.videoId : "",
+            itag: Number(fmt.itag) || 0,
+            codec: rawCodec,
+            bitrateKbps: Math.round((Number(fmt.bitrate || fmt.averageBitrate) || 0) / 1000),
+            sampleRate: Number(fmt.audioSampleRate) || 0,
+            loudnessDb: loudness,
           },
-          window.location.origin
-        );
+        });
       } catch (_) {}
     }
 
@@ -748,7 +757,9 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
     function reportEme(active) {
       if (emeFlagged === active) return;
       emeFlagged = active;
-      window.postMessage({ source: "ytm-desktop-main", nonce: NONCE, type: "EME_STATE", active }, window.location.origin);
+      try {
+        __privPost({ type: "EME_STATE", active });
+      } catch (_) {}
     }
 
     function getPrimaryVideo() {
@@ -1138,10 +1149,9 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
       } catch (_) {}
     }
 
-    window.addEventListener("message", (ev) => {
-      if (ev.source !== window || ev.origin !== window.location.origin) return;
-      const msg = ev.data;
-      if (!msg || msg.source !== "ytm-desktop-preload" || msg.nonce !== NONCE) return;
+    __privPort.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || typeof msg !== "object") return;
       if (msg.type === "CONFIG") {
         if (typeof msg.adblock === "boolean") adblockEnabled = msg.adblock;
         if (typeof msg.nonStop === "boolean") nonStopEnabled = msg.nonStop;
@@ -1163,7 +1173,7 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
           applyEqParams();
         }
       }
-    });
+    };
 
     // Keep EQ/FX/EME/Prefs synced even when YTM mounts or replaces the <video> element
     setInterval(() => {

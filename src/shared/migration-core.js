@@ -4,6 +4,23 @@ const { normalizeSettings } = require("./settings-schema");
 const { SPONSORBLOCK_CATEGORIES } = require("./constants");
 
 const SENSITIVE_TOP_KEYS = new Set(["roomPassword", "customTunnelToken"]);
+const UNSAFE_IMPORT_KEYS = new Set([
+  "roomPassword",
+  "roomPasswordEnabled",
+  "customTunnelToken",
+  "customTunnelEnabled",
+  "customTunnelUrl",
+  "listenAlong",
+  "listenAlongMode",
+  "companionApi",
+  "startWithWindows",
+  "startMinimized",
+  "globalShortcuts",
+  "globalShortcutKeys",
+  "customCss",
+  "lastfm",
+  "listenbrainz",
+]);
 
 function serializeSettingsBackup(settings) {
   const norm = normalizeSettings(settings);
@@ -36,18 +53,12 @@ function parseSettingsBackup(rawText) {
           ? parsed
           : null;
     if (!body) return { ok: false, error: "Invalid settings backup format" };
-    // Never import secrets from untrusted JSON backups
+    // Strip credentials AND operational/persistence/CSS keys so untrusted JSON backups
+    // cannot silently start public tunnels, drop room passwords, enable startup, or inject CSS.
     const sanitized = { ...body };
-    delete sanitized.roomPassword;
-    delete sanitized.customTunnelToken;
-    delete sanitized.lastfm;
-    delete sanitized.listenbrainz;
+    for (const k of UNSAFE_IMPORT_KEYS) delete sanitized[k];
     const norm = normalizeSettings(sanitized);
-    // Keep only non-secret fields in the patch
-    delete norm.roomPassword;
-    delete norm.customTunnelToken;
-    delete norm.lastfm;
-    delete norm.listenbrainz;
+    for (const k of UNSAFE_IMPORT_KEYS) delete norm[k];
     return { ok: true, patch: norm };
   } catch (_) {
     return { ok: false, error: "Could not parse JSON file" };

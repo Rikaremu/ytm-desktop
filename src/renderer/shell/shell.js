@@ -1,5 +1,9 @@
 "use strict";
 
+// Prevent accidental or malicious drag-and-drop file/link navigation inside privileged UI views
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
 const SAFE_ARTWORK_HOSTS = ["ytimg.com", "googleusercontent.com", "ggpht.com", "gstatic.com"];
 
 function isSafeArtworkUrl(rawUrl) {
@@ -332,8 +336,9 @@ document.getElementById("btn-forward").addEventListener("click", () => window.sh
 document.getElementById("btn-reload").addEventListener("click", () => window.shellApi.nav("reload"));
 document.getElementById("btn-brand-home").addEventListener("click", () => window.shellApi.openYoutubeQuery("__home__"));
 tbNowPlaying.addEventListener("click", async () => {
-  if (!latestState || !latestState.videoId) return;
-  const cleanUrl = `https://music.youtube.com/watch?v=${latestState.videoId}`;
+  const vid = latestState && typeof latestState.videoId === "string" ? latestState.videoId : "";
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) return;
+  const cleanUrl = `https://music.youtube.com/watch?v=${vid}`;
   const ok = await window.shellApi.copyText(cleanUrl).catch(() => false);
   if (!ok) return;
   if (copiedTrackTimer) clearTimeout(copiedTrackTimer);

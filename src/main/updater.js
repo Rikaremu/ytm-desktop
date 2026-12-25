@@ -10,6 +10,45 @@ const {
 } = require("../shared/updater-core");
 
 const INSTALLER_ARGS = ["/S", "--updated", "--force-run"];
+const MAX_INSTALLER_BYTES = 512 * 1024 * 1024;
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
+
+function isAllowedDownloadRedirect(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:" || u.port || u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
+    return ALLOWED_DOWNLOAD_HOSTS.has(host);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function fetchDownloadWithSafeRedirects(fetchFn, startUrl, signal, maxHops = 5) {
+  let currentUrl = startUrl;
+  for (let hop = 0; hop <= maxHops; hop++) {
+    if (!isAllowedDownloadRedirect(currentUrl)) {
+      throw new Error("Blocked update download redirect to untrusted host");
+    }
+    const res = await fetchFn(currentUrl, { redirect: "manual", signal });
+    if (!res) throw new Error("Update download failed (network)");
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers && typeof res.headers.get === "function" ? res.headers.get("location") : null;
+      if (!loc || hop === maxHops) {
+        throw new Error(`Update download redirect failed (HTTP ${res.status})`);
+      }
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Too many redirects during update download");
+}
 
 function sha256File(filePath) {
   return new Promise((resolve, reject) => {
@@ -19,6 +58,22 @@ function sha256File(filePath) {
     stream.on("data", (chunk) => hash.update(chunk));
     stream.on("end", () => resolve(hash.digest("hex")));
   });
+}
+
+function sha256FileSync(filePath) {
+  const hash = crypto.createHash("sha256");
+  const fd = fs.openSync(filePath, "r");
+  const buf = Buffer.allocUnsafe(64 * 1024);
+  try {
+    while (true) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      hash.update(n === buf.length ? buf : buf.subarray(0, n));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest("hex");
 }
 
 function createUpdateChecker({
@@ -40,6 +95,7 @@ function createUpdateChecker({
   let downloadInFlight = null;
   let installerPath = null; // kept private: the renderer never sees filesystem paths
   let readyVersion = null;
+  let readySha256 = null;
   let lastRelease = null;
   let installScheduled = false;
 
@@ -99,26 +155,36 @@ function createUpdateChecker({
 
   async function downloadAndVerify(release) {
     const finalPath = path.join(downloadDir, `ytm-desktop-update-${release.version}.exe`);
-    const partPath = `${finalPath}.part`;
+    const partPath = `${finalPath}.${crypto.randomBytes(6).toString("hex")}.part`;
     fs.mkdirSync(downloadDir, { recursive: true });
     cleanStaleInstallers(finalPath);
 
     if (fs.existsSync(finalPath)) {
-      if ((await sha256File(finalPath)) === release.sha256) return finalPath;
+      const st = fs.lstatSync(finalPath);
+      if (st.isFile() && (await sha256File(finalPath)) === release.sha256) return finalPath;
       removeQuietly(finalPath);
     }
 
-    const res = await fetchFn(release.downloadUrl, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(10 * 60 * 1000),
-    });
+    const res = await fetchDownloadWithSafeRedirects(
+      fetchFn,
+      release.downloadUrl,
+      AbortSignal.timeout(10 * 60 * 1000)
+    );
     if (!res || !res.ok || !res.body) {
       throw new Error(`Update download failed (HTTP ${res ? res.status : "network"})`);
     }
 
     const total = Number(res.headers && res.headers.get("content-length")) || release.size || 0;
+    const maxAllowed =
+      release.size && release.size > 0
+        ? Math.min(release.size, MAX_INSTALLER_BYTES)
+        : MAX_INSTALLER_BYTES;
+    if (total > MAX_INSTALLER_BYTES) {
+      throw new Error("Update download exceeds maximum allowed size");
+    }
+
     const hash = crypto.createHash("sha256");
-    const handle = await fs.promises.open(partPath, "w");
+    const handle = await fs.promises.open(partPath, "wx");
     let received = 0;
     let lastPercent = -1;
     try {
@@ -127,9 +193,13 @@ function createUpdateChecker({
         const { done, value } = await reader.read();
         if (done) break;
         const buf = Buffer.from(value);
+        received += buf.length;
+        if (received > maxAllowed) {
+          await reader.cancel().catch(() => {});
+          throw new Error("Update download exceeded expected size limit");
+        }
         hash.update(buf);
         await handle.write(buf);
-        received += buf.length;
         if (total > 0) {
           const percent = Math.min(99, Math.floor((received / total) * 100));
           if (percent !== lastPercent) {
@@ -166,11 +236,13 @@ function createUpdateChecker({
       try {
         installerPath = await downloadAndVerify(release);
         readyVersion = release.version;
+        readySha256 = release.sha256;
         state.ready = true;
         state.progress = 100;
         clearRetry();
       } catch (err) {
         installerPath = null;
+        readySha256 = null;
         state.ready = false;
         state.progress = null;
         state.error = err && err.message ? err.message : "Update download failed";
@@ -282,11 +354,26 @@ function createUpdateChecker({
     if (
       !state.ready ||
       !installerPath ||
-      !fs.existsSync(installerPath) ||
+      !readySha256 ||
       typeof spawnFn !== "function" ||
       typeof scheduleOnExit !== "function" ||
       typeof quitApp !== "function"
     ) {
+      return false;
+    }
+    // Re-verify regular file & SHA-256 right before spawning to close download-to-launch TOCTOU
+    try {
+      const st = fs.lstatSync(installerPath);
+      if (!st.isFile() || sha256FileSync(installerPath) !== readySha256) {
+        removeQuietly(installerPath);
+        installerPath = null;
+        readySha256 = null;
+        state.ready = false;
+        state.error = "Update installer verification failed before launch";
+        emit();
+        return false;
+      }
+    } catch (_) {
       return false;
     }
     installScheduled = true;

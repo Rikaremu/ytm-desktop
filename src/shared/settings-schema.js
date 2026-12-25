@@ -7,7 +7,7 @@ const { clampPlaybackRate } = require("./speed-core");
 const { DEFAULT_COMPANION_PORT, clampCompanionPort } = require("./companion-api-core");
 const { DEFAULT_HOTKEYS, normalizeHotkeys } = require("./hotkeys-core");
 const { clampZoomFactor, normalizeWindowBounds } = require("./window-bounds-core");
-const { normalizeCssTemplates } = require("./css-templates-core");
+const { normalizeCssTemplates, sanitizeCustomCss } = require("./css-templates-core");
 const { DEFAULT_AUDIO_FX, normalizeAudioFx } = require("./audio-fx-core");
 const { normalizeHotCuesMap } = require("./hot-cues-core");
 const { normalizeBlocklist } = require("./blocklist-core");
@@ -299,7 +299,7 @@ function normalizeSettings(raw) {
     startWithWindows: Boolean(src.startWithWindows),
     startMinimized: Boolean(src.startMinimized),
     theme: VALID_THEMES.has(rawTheme) ? rawTheme : "default",
-    customCss: typeof src.customCss === "string" ? src.customCss.slice(0, 65536) : "",
+    customCss: typeof src.customCss === "string" ? sanitizeCustomCss(src.customCss) : "",
     cssTemplates: normalizeCssTemplates(src.cssTemplates),
     zoomFactor: clampZoomFactor(src.zoomFactor ?? DEFAULT_SETTINGS.zoomFactor),
     windowBounds: normalizeWindowBounds(src.windowBounds),
@@ -344,6 +344,22 @@ function pickYtmSettings(settings) {
   };
 }
 
+function pickShellSettings(settings) {
+  const s = normalizeSettings(settings);
+  return {
+    rpcEnabled: s.rpcEnabled,
+    listenAlong: s.listenAlong,
+    miniPlayerLyrics: s.miniPlayerLyrics,
+  };
+}
+
+function pickLyricsSettings(settings) {
+  const s = normalizeSettings(settings);
+  return {
+    lyricsRomanize: s.lyricsRomanize,
+  };
+}
+
 function didBridgeSettingsChange(prev, next) {
   if (!prev || !next) return true;
   return (
@@ -375,5 +391,7 @@ module.exports = {
   normalizeSettings,
   clampDb,
   pickYtmSettings,
+  pickShellSettings,
+  pickLyricsSettings,
   didBridgeSettingsChange,
 };

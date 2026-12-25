@@ -32,11 +32,48 @@ function createDynamicThemeExtractor({ fetchFn = globalThis.fetch } = {}) {
       return pal;
     }
     try {
-      const res = await fetchFn(artworkUrl, { signal: AbortSignal.timeout(6000) });
-      if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
-      const buf = Buffer.from(arr);
-      if (buf.length === 0 || buf.length > 2 * 1024 * 1024) return null;
+      let currentUrl = artworkUrl;
+      let res = null;
+      for (let hop = 0; hop <= 3; hop++) {
+        if (!isAllowedArtworkUrl(currentUrl)) return null;
+        res = await fetchFn(currentUrl, { redirect: "manual", signal: AbortSignal.timeout(6000) });
+        if (!res) return null;
+        if (res.status >= 300 && res.status < 400) {
+          const loc = res.headers && typeof res.headers.get === "function" ? res.headers.get("location") : null;
+          if (!loc || hop === 3) return null;
+          currentUrl = new URL(loc, currentUrl).toString();
+          continue;
+        }
+        break;
+      }
+      if (!res || !res.ok) return null;
+      const MAX_ART_BYTES = 2 * 1024 * 1024;
+      let buf;
+      if (res.body && typeof res.body.getReader === "function") {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const part = Buffer.from(value);
+            total += part.length;
+            if (total > MAX_ART_BYTES) {
+              reader.cancel().catch(() => {});
+              return null;
+            }
+            chunks.push(part);
+          }
+        } finally {
+          reader.cancel().catch(() => {});
+        }
+        buf = Buffer.concat(chunks);
+      } else {
+        const arr = await res.arrayBuffer();
+        buf = Buffer.from(arr);
+      }
+      if (buf.length === 0 || buf.length > MAX_ART_BYTES) return null;
       const img = nativeImage.createFromBuffer(buf);
       if (img.isEmpty()) return null;
       const tiny = img.resize({ width: 24, height: 24, quality: "good" });

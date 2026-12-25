@@ -8,6 +8,13 @@ const { spawn, execFile } = require("node:child_process");
 const MAX_FRAME_BYTES = 1_048_576; // 1 MB native messaging frame cap
 const CUSTOM_HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
+const EXPECTED_TOP_BINARIES = new Set(["ytm_bridge.exe", "cloudflared.exe"]);
+
+function getWindowsSystemExe(subPath) {
+  const sysRoot = process.env.SystemRoot || "C:\\Windows";
+  return path.join(sysRoot, subPath);
+}
 
 function isQuickTunnelUrl(raw) {
   if (typeof raw !== "string") return false;
@@ -52,6 +59,8 @@ function isValidTunnelUrl(raw) {
     if (u.protocol !== "https:" || !host || u.username || u.password) return false;
     if ((u.pathname && u.pathname !== "/") || u.search || u.hash || u.port) return false;
     if (!CUSTOM_HOST_RE.test(host)) return false;
+    const tld = host.slice(host.lastIndexOf(".") + 1);
+    if (!TLD_RE.test(tld)) return false; // rejects IPv4 literals like 127.0.0.1 / 169.254.169.254
     if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false;
     return true;
   } catch (_) {
@@ -166,6 +175,21 @@ function stageBridgeFiles(sourceDir, targetDir) {
   if (fs.existsSync(srcInternal) && fs.statSync(srcInternal).isDirectory()) {
     syncDirectoryTree(srcInternal, path.join(targetDir, "_internal"));
   }
+  // Prune any unexpected top-level .dll/.pyd/.exe binaries in stageDir (prevents DLL planting)
+  try {
+    for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const lower = entry.name.toLowerCase();
+      if (
+        (lower.endsWith(".dll") || lower.endsWith(".pyd") || lower.endsWith(".exe")) &&
+        !EXPECTED_TOP_BINARIES.has(lower)
+      ) {
+        try {
+          fs.rmSync(path.join(targetDir, entry.name), { force: true });
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
   return { exePath, configPath };
 }
 
@@ -204,8 +228,15 @@ async function cleanupOrphanBridges(stageDir, { excludePid = null, execFn = exec
     "Where-Object { $_.ExecutablePath -and ($t -contains $_.ExecutablePath.ToLowerInvariant()) } | " +
     "ForEach-Object { $_.ProcessId }";
 
+  const psExe = execFn === execFileAsync
+    ? getWindowsSystemExe("System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+    : "powershell.exe";
+  const taskkillExe = execFn === execFileAsync
+    ? getWindowsSystemExe("System32\\taskkill.exe")
+    : "taskkill";
+
   const { stdout } = await execFn(
-    "powershell.exe",
+    psExe,
     ["-NoProfile", "-NonInteractive", "-Command", psScript],
     {
       timeout: 3500,
@@ -220,7 +251,7 @@ async function cleanupOrphanBridges(stageDir, { excludePid = null, execFn = exec
 
   const killed = [];
   for (const pid of pids) {
-    const res = await execFn("taskkill", ["/PID", String(pid), "/T", "/F"], { timeout: 2500 });
+    const res = await execFn(taskkillExe, ["/PID", String(pid), "/T", "/F"], { timeout: 2500 });
     if (!res.err) killed.push(pid);
   }
   return { killed };
@@ -411,11 +442,23 @@ function createBridgeManager({
           ? msg.tunnelError.trim()
           : null;
     }
-    if (typeof msg.tunnelUrl === "string" && isValidTunnelUrl(msg.tunnelUrl)) {
+    function isAcceptableLiveTunnelUrl(raw) {
+      if (!isValidTunnelUrl(raw)) return false;
+      const clean = raw.trim().replace(/\/+$/, "");
+      if (isQuickTunnelUrl(clean)) return true;
+      // Non-quick domains are only accepted when Custom Tunnel is enabled and matches configured URL,
+      // or in Slave mode where Master owns the custom tunnel config.
+      if (!status.master) return true;
+      if (lastSettings && lastSettings.customTunnelEnabled && isValidTunnelUrl(lastSettings.customTunnelUrl)) {
+        return clean.toLowerCase() === lastSettings.customTunnelUrl.trim().replace(/\/+$/, "").toLowerCase();
+      }
+      return false;
+    }
+    if (typeof msg.tunnelUrl === "string" && isAcceptableLiveTunnelUrl(msg.tunnelUrl)) {
       beginTunnelWarm(msg.tunnelUrl.trim().replace(/\/+$/, ""));
     } else if (msg.tunnelUrl === "forwarded" && lastSettings && lastSettings.listenAlong) {
       const fromFile = readTunnelUrlFile(stageDir);
-      if (fromFile) {
+      if (fromFile && isAcceptableLiveTunnelUrl(fromFile)) {
         beginTunnelWarm(fromFile);
       }
     } else if (
@@ -601,10 +644,11 @@ function createBridgeManager({
       enabled: Boolean(settings.roomPasswordEnabled),
       password: typeof settings.roomPassword === "string" ? settings.roomPassword : "",
     });
+    const customUrlValid = isValidTunnelUrl(settings.customTunnelUrl);
     send({
       type: "SET_TUNNEL_CONFIG",
-      enabled: Boolean(settings.customTunnelEnabled),
-      url: typeof settings.customTunnelUrl === "string" ? settings.customTunnelUrl : "",
+      enabled: Boolean(settings.customTunnelEnabled && customUrlValid),
+      url: customUrlValid ? settings.customTunnelUrl.trim().replace(/\/+$/, "") : "",
       token: typeof settings.customTunnelToken === "string" ? settings.customTunnelToken : "",
     });
     if (settings.rpcEnabled && settings.listenAlong) {
@@ -902,7 +946,7 @@ function createBridgeManager({
       const killTimer = setTimeout(() => {
         try {
           if (process.platform === "win32" && proc.pid) {
-            spawn("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true });
+            spawn(getWindowsSystemExe("System32\\taskkill.exe"), ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true });
           } else {
             proc.kill("SIGKILL");
           }

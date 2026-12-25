@@ -3,14 +3,25 @@
 const MAX_TRACKS = 2000;
 const MAX_ARTISTS = 500;
 const VID_RE = /^[a-zA-Z0-9_-]{11}$/;
+const UNSAFE_MAP_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeMapKey(k) {
+  return typeof k === "string" && k.length > 0 && !UNSAFE_MAP_KEYS.has(k);
+}
+
+function ownGet(obj, key) {
+  return obj && isSafeMapKey(key) && Object.prototype.hasOwnProperty.call(obj, key)
+    ? obj[key]
+    : undefined;
+}
 
 function createEmptyStats() {
   return {
     version: 1,
     totalPlays: 0,
     totalListenSec: 0,
-    tracks: {},
-    artists: {},
+    tracks: Object.create(null),
+    artists: Object.create(null),
   };
 }
 
@@ -29,7 +40,7 @@ function normalizeStats(raw) {
   base.totalListenSec = Math.max(0, Math.floor(Number(raw.totalListenSec) || 0));
   if (raw.tracks && typeof raw.tracks === "object" && !Array.isArray(raw.tracks)) {
     for (const [k, v] of Object.entries(raw.tracks).slice(0, MAX_TRACKS)) {
-      if (!v || typeof v !== "object") continue;
+      if (!isSafeMapKey(k) || !v || typeof v !== "object") continue;
       base.tracks[k] = {
         videoId: typeof v.videoId === "string" && VID_RE.test(v.videoId) ? v.videoId : "",
         title: String(v.title || "").slice(0, 140),
@@ -43,7 +54,7 @@ function normalizeStats(raw) {
   }
   if (raw.artists && typeof raw.artists === "object" && !Array.isArray(raw.artists)) {
     for (const [k, v] of Object.entries(raw.artists).slice(0, MAX_ARTISTS)) {
-      if (!v || typeof v !== "object") continue;
+      if (!isSafeMapKey(k) || !v || typeof v !== "object") continue;
       base.artists[k] = {
         name: String(v.name || k).slice(0, 100),
         playCount: Math.max(0, Math.floor(Number(v.playCount) || 0)),
@@ -67,7 +78,7 @@ function pruneMapLru(mapObj, maxEntries) {
 function recordTrackPlay(stats, entry, nowMs = Date.now()) {
   if (!stats || !entry) return stats;
   const key = makeTrackStatKey(entry.videoId, entry.title, entry.artist);
-  if (!key) return stats;
+  if (!isSafeMapKey(key)) return stats;
 
   const addedSec = Math.max(0, Math.min(3600, Math.floor(Number(entry.listenedSec) || 0)));
   const incPlay = entry.incrementPlay !== false ? 1 : 0;
@@ -75,7 +86,7 @@ function recordTrackPlay(stats, entry, nowMs = Date.now()) {
   if (incPlay) stats.totalPlays += incPlay;
   if (addedSec) stats.totalListenSec += addedSec;
 
-  const prev = stats.tracks[key] || {
+  const prev = ownGet(stats.tracks, key) || {
     videoId: "",
     title: "",
     artist: "",
@@ -98,14 +109,16 @@ function recordTrackPlay(stats, entry, nowMs = Date.now()) {
   const artistName = String(entry.artist || "").trim();
   if (artistName) {
     const aKey = artistName.toLowerCase();
-    const prevA = stats.artists[aKey] || { name: artistName.slice(0, 100), playCount: 0, totalSec: 0, lastPlayedAt: 0 };
-    stats.artists[aKey] = {
-      name: artistName.slice(0, 100),
-      playCount: prevA.playCount + incPlay,
-      totalSec: prevA.totalSec + addedSec,
-      lastPlayedAt: nowMs,
-    };
-    pruneMapLru(stats.artists, MAX_ARTISTS);
+    if (isSafeMapKey(aKey)) {
+      const prevA = ownGet(stats.artists, aKey) || { name: artistName.slice(0, 100), playCount: 0, totalSec: 0, lastPlayedAt: 0 };
+      stats.artists[aKey] = {
+        name: artistName.slice(0, 100),
+        playCount: prevA.playCount + incPlay,
+        totalSec: prevA.totalSec + addedSec,
+        lastPlayedAt: nowMs,
+      };
+      pruneMapLru(stats.artists, MAX_ARTISTS);
+    }
   }
   return stats;
 }
@@ -137,16 +150,18 @@ function summarizeStats(stats, topN = 5) {
 
 function buildPlayLookupMap(stats) {
   const s = normalizeStats(stats);
-  const byVideoId = {};
-  const byTitleArtist = {};
+  const byVideoId = Object.create(null);
+  const byTitleArtist = Object.create(null);
   for (const t of Object.values(s.tracks)) {
     const rec = { playCount: t.playCount || 0, lastPlayedAt: t.lastPlayedAt || 0, totalSec: t.totalSec || 0 };
-    if (t.videoId) byVideoId[t.videoId] = rec;
+    if (t.videoId && isSafeMapKey(t.videoId)) byVideoId[t.videoId] = rec;
     if (t.title) {
       const ta = `${t.title.toLowerCase()}::${(t.artist || "").toLowerCase()}`;
-      const existing = byTitleArtist[ta];
-      if (!existing || rec.playCount > existing.playCount) {
-        byTitleArtist[ta] = rec;
+      if (isSafeMapKey(ta)) {
+        const existing = ownGet(byTitleArtist, ta);
+        if (!existing || rec.playCount > existing.playCount) {
+          byTitleArtist[ta] = rec;
+        }
       }
     }
   }

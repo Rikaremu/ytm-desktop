@@ -34,6 +34,7 @@ const { createListenBrainzClient } = require("../src/main/listenbrainz");
 const {
   clampCompanionPort,
   serializeNowPlaying,
+  buildOverlayScript,
   buildOverlayHtml,
 } = require("../src/shared/companion-api-core");
 const { createCompanionApiServer } = require("../src/main/companion-api");
@@ -181,7 +182,8 @@ test("listenbrainz-core and client validate tokens, send playing_now, and submit
 test("companion-api-server binds strictly to 127.0.0.1 and serves now-playing JSON and OBS overlay", async () => {
   assert.equal(clampCompanionPort(80), 28454);
   assert.equal(clampCompanionPort(31000), 31000);
-  assert.ok(buildOverlayHtml().includes("/api/now-playing"));
+  assert.ok(buildOverlayHtml().includes('src="/overlay.js"'));
+  assert.ok(buildOverlayScript().includes("/api/now-playing"));
   assert.equal(serializeNowPlaying(null).playing, false);
 
   const srv = createCompanionApiServer();

@@ -4,6 +4,11 @@ const { clampPlaybackRate } = require("./speed-core");
 
 const MAX_CUE_TRACKS = 100;
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+const UNSAFE_CUE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeCueVideoId(vid) {
+  return typeof vid === "string" && VIDEO_ID_RE.test(vid) && !UNSAFE_CUE_KEYS.has(vid);
+}
 
 function normalizeCueSlot(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -25,7 +30,7 @@ function normalizeCueSlot(raw) {
 function normalizeHotCuesMap(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out = {};
-  const keys = Object.keys(raw).filter((k) => VIDEO_ID_RE.test(k));
+  const keys = Object.keys(raw).filter(isSafeCueVideoId);
   const kept = keys.slice(-MAX_CUE_TRACKS);
   for (const vid of kept) {
     const slotsRaw = raw[vid];
@@ -48,9 +53,10 @@ function normalizeHotCuesMap(raw) {
 function setTrackHotCue(map, videoId, digit, slotData) {
   const cleanMap = normalizeHotCuesMap(map);
   const key = String(digit);
-  if (!VIDEO_ID_RE.test(String(videoId || "")) || !/^[0-9]$/.test(key)) return cleanMap;
+  if (!isSafeCueVideoId(videoId) || !/^[0-9]$/.test(key)) return cleanMap;
   const norm = normalizeCueSlot(slotData);
-  const trackSlots = { ...(cleanMap[videoId] || {}) };
+  const existing = Object.prototype.hasOwnProperty.call(cleanMap, videoId) ? cleanMap[videoId] : {};
+  const trackSlots = { ...existing };
   if (!norm) {
     delete trackSlots[key];
   } else {
@@ -69,7 +75,9 @@ function setTrackHotCue(map, videoId, digit, slotData) {
 
 function clearTrackHotCues(map, videoId) {
   const cleanMap = normalizeHotCuesMap(map);
-  if (!cleanMap[videoId]) return cleanMap;
+  if (!isSafeCueVideoId(videoId) || !Object.prototype.hasOwnProperty.call(cleanMap, videoId)) {
+    return cleanMap;
+  }
   const next = { ...cleanMap };
   delete next[videoId];
   return next;

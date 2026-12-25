@@ -1,5 +1,9 @@
 "use strict";
 
+// Prevent drag-and-drop file/link navigation inside privileged Settings popover
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
 const {
   EQ_BANDS,
   EQ_PRESETS,

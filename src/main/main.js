@@ -3,11 +3,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { app, clipboard, dialog, ipcMain, net, Notification, powerMonitor, session, shell } = require("electron");
+const { app, clipboard, dialog, ipcMain, net, Notification, powerMonitor, safeStorage, session, shell } = require("electron");
 const electron = require("electron");
 
 const { YTM_URL, YTM_PARTITION, IPC, POPOVER_EXTERNAL_LINKS } = require("../shared/constants");
-const { pickYtmSettings, didBridgeSettingsChange } = require("../shared/settings-schema");
+const {
+  pickYtmSettings,
+  pickShellSettings,
+  pickLyricsSettings,
+  didBridgeSettingsChange,
+} = require("../shared/settings-schema");
+const { sanitizeArtworkUrl } = require("../shared/companion-api-core");
 const { buildRecoveryReloadUrl } = require("../shared/eq-core");
 const { DEFAULT_AUDIO_FX } = require("../shared/audio-fx-core");
 const { setTrackHotCue, clearTrackHotCues } = require("../shared/hot-cues-core");
@@ -19,7 +25,7 @@ const {
 } = require("../shared/migration-core");
 const { createSettingsStore } = require("./settings-store");
 const { createStatsStore } = require("./stats-store");
-const { applySessionHardening } = require("./session-hardening");
+const { applySessionHardening, applyDefaultSessionHardening } = require("./session-hardening");
 const { createBridgeManager } = require("./bridge-manager");
 const { hasCloudflared, ensureCloudflared } = require("./cloudflared");
 const { createAdblocker } = require("./adblocker");
@@ -346,51 +352,76 @@ async function handleSettingsUpdate(patch) {
     bridgeManager.syncSettings(next);
   }
   osIntegration.rebuildTrayMenu();
-  windowManager.broadcastToUi(IPC.SETTINGS_CHANGED, next);
-  windowManager.sendToLyrics(IPC.SETTINGS_CHANGED, next);
+  windowManager.sendToPopover(IPC.SETTINGS_CHANGED, next);
+  windowManager.sendToShell(IPC.SETTINGS_CHANGED, pickShellSettings(next));
+  windowManager.sendToLyrics(IPC.SETTINGS_CHANGED, pickLyricsSettings(next));
   windowManager.sendToYtm(IPC.YTM_SETTINGS_CHANGED, pickYtmSettings(next));
   return next;
 }
 
-function isTrustedUiSender(ev) {
-  if (!ev || !ev.sender || !windowManager) return false;
+function isExactFrameUrl(ev, wc, expectedUrl) {
+  if (!ev || !ev.sender || !wc || wc.isDestroyed() || ev.sender !== wc) return false;
+  if (!ev.senderFrame || ev.senderFrame !== wc.mainFrame) return false;
+  return String(ev.senderFrame.url || "").toLowerCase() === String(expectedUrl || "").toLowerCase();
+}
+
+function isShellSender(ev) {
+  if (!windowManager) return false;
   const mainWin = windowManager.getMainWindow();
+  const urls = windowManager.getUiUrls();
+  return Boolean(mainWin && !mainWin.isDestroyed() && isExactFrameUrl(ev, mainWin.webContents, urls.shell));
+}
+
+function isPopoverSender(ev) {
+  if (!windowManager) return false;
   const popView = windowManager.getPopoverView();
-  return (
-    (mainWin && !mainWin.isDestroyed() && ev.sender === mainWin.webContents) ||
-    (popView && !popView.webContents.isDestroyed() && ev.sender === popView.webContents)
-  );
+  const urls = windowManager.getUiUrls();
+  return Boolean(popView && isExactFrameUrl(ev, popView.webContents, urls.popover));
+}
+
+function isTrustedUiSender(ev) {
+  return isShellSender(ev) || isPopoverSender(ev);
 }
 
 function isLyricsSender(ev) {
-  if (!ev || !ev.sender || !windowManager) return false;
+  if (!windowManager) return false;
   const lv = windowManager.getLyricsView();
-  return Boolean(lv && !lv.webContents.isDestroyed() && ev.sender === lv.webContents);
+  const urls = windowManager.getUiUrls();
+  return Boolean(lv && isExactFrameUrl(ev, lv.webContents, urls.lyrics));
 }
 
 function isYtmSender(ev) {
   if (!ev || !ev.sender || !windowManager) return false;
   const ytmView = windowManager.getYtmView();
-  return Boolean(ytmView && !ytmView.webContents.isDestroyed() && ev.sender === ytmView.webContents);
+  if (!ytmView || ytmView.webContents.isDestroyed() || ev.sender !== ytmView.webContents) return false;
+  if (!ev.senderFrame || ev.senderFrame !== ytmView.webContents.mainFrame) return false;
+  try {
+    return new URL(ev.senderFrame.url || "").origin === "https://music.youtube.com";
+  } catch (_) {
+    return false;
+  }
 }
 
 function registerIpcHandlers(ytmSession) {
   ipcMain.handle(IPC.SETTINGS_GET, (ev) => {
-    if (!isTrustedUiSender(ev) && !isLyricsSender(ev)) return null;
-    return settingsStore.get();
+    if (isPopoverSender(ev)) return settingsStore.get();
+    if (isShellSender(ev)) return pickShellSettings(settingsStore.get());
+    if (isLyricsSender(ev)) return pickLyricsSettings(settingsStore.get());
+    return null;
   });
   ipcMain.handle(IPC.YTM_SETTINGS_GET, (ev) => {
     if (!isYtmSender(ev)) return null;
     return pickYtmSettings(settingsStore.get());
   });
-  ipcMain.handle(IPC.SETTINGS_UPDATE, (ev, patch) => {
+  ipcMain.handle(IPC.SETTINGS_UPDATE, async (ev, patch) => {
     if (isLyricsSender(ev)) {
       if (patch && typeof patch.lyricsRomanize === "boolean") {
-        return handleSettingsUpdate({ lyricsRomanize: patch.lyricsRomanize });
+        const next = await handleSettingsUpdate({ lyricsRomanize: patch.lyricsRomanize });
+        return pickLyricsSettings(next);
       }
-      return settingsStore.get();
+      return null;
     }
-    if (!isTrustedUiSender(ev)) return settingsStore.get();
+    if (!isPopoverSender(ev)) return null;
     return handleSettingsUpdate(patch);
   });
   ipcMain.handle(IPC.BRIDGE_STATUS_GET, (ev) => {
@@ -399,11 +430,11 @@ function registerIpcHandlers(ytmSession) {
     return bridgeManager.getStatus();
   });
   ipcMain.handle(IPC.BRIDGE_RESET, async (ev) => {
-    if (!isTrustedUiSender(ev) || !bridgeManager) return null;
+    if (!isPopoverSender(ev) || !bridgeManager) return null;
     return bridgeManager.reset();
   });
   ipcMain.handle(IPC.TUNNEL_RETRY, (ev) => {
-    if (!isTrustedUiSender(ev) || !bridgeManager) return false;
+    if (!isPopoverSender(ev) || !bridgeManager) return false;
     return bridgeManager.retryTunnelIfNeeded();
   });
   ipcMain.handle(IPC.EQ_EME_GET, (ev) => {
@@ -443,7 +474,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.RESET_LOGIN, async (ev) => {
-    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (!isPopoverSender(ev)) return { ok: false };
     await ytmSession.clearStorageData();
     await ytmSession.clearCache();
     windowManager.closePopover();
@@ -532,7 +563,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.LASTFM_AUTH_BEGIN, async (ev, creds) => {
-    if (!isTrustedUiSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
+    if (!isPopoverSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
     try {
       const apiKey = String((creds && creds.apiKey) || "").trim();
       const apiSecret = String((creds && creds.apiSecret) || "").trim();
@@ -546,7 +577,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.LASTFM_AUTH_COMPLETE, async (ev) => {
-    if (!isTrustedUiSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
+    if (!isPopoverSender(ev) || !lastFmClient) return { ok: false, error: "Unavailable" };
     try {
       const cur = settingsStore.get().lastfm;
       const { sessionKey, username } = await lastFmClient.completeAuth(cur.apiKey, cur.apiSecret);
@@ -560,7 +591,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.LASTFM_DISCONNECT, async (ev) => {
-    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (!isPopoverSender(ev)) return { ok: false };
     if (lastFmClient) lastFmClient.reset();
     const next = await handleSettingsUpdate({
       lastfm: { enabled: false, sessionKey: "", username: "" },
@@ -569,7 +600,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.LISTENBRAINZ_CONNECT, async (ev, token) => {
-    if (!isTrustedUiSender(ev) || !listenBrainzClient) {
+    if (!isPopoverSender(ev) || !listenBrainzClient) {
       return { ok: false, error: "Unavailable" };
     }
     try {
@@ -585,7 +616,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.LISTENBRAINZ_DISCONNECT, async (ev) => {
-    if (!isTrustedUiSender(ev)) return { ok: false };
+    if (!isPopoverSender(ev)) return { ok: false };
     if (listenBrainzClient) listenBrainzClient.reset();
     const next = await handleSettingsUpdate({
       listenbrainz: { enabled: false, token: "", username: "" },
@@ -687,7 +718,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.CSS_TEMPLATES_EXPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !settingsStore) return { ok: false };
     const current = settingsStore.get();
     const list = Array.isArray(current.cssTemplates) ? current.cssTemplates : [];
     if (list.length === 0) {
@@ -709,7 +740,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.CSS_TEMPLATES_IMPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !settingsStore) return { ok: false };
     const win = windowManager ? windowManager.getMainWindow() : null;
     const picked = await dialog.showOpenDialog(win || undefined, {
       title: "Import Custom CSS Templates",
@@ -751,7 +782,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.CSS_CAPTURE_DYNAMIC, async (ev) => {
-    if (!isTrustedUiSender(ev) || !dynamicTheme || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !dynamicTheme || !settingsStore) return { ok: false };
     let palette = null;
     if (lastPlaybackState && lastPlaybackState.artworkUrl) {
       palette = await dynamicTheme.extractForUrl(lastPlaybackState.artworkUrl);
@@ -776,7 +807,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.SETTINGS_EXPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !settingsStore) return { ok: false };
     const win = windowManager ? windowManager.getMainWindow() : null;
     const picked = await dialog.showSaveDialog(win || undefined, {
       title: "Export YTM Desktop Settings",
@@ -793,7 +824,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.SETTINGS_IMPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !settingsStore) return { ok: false };
     const win = windowManager ? windowManager.getMainWindow() : null;
     const picked = await dialog.showOpenDialog(win || undefined, {
       title: "Import YTM Desktop Settings",
@@ -817,7 +848,7 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.PEAR_IMPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !settingsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !settingsStore) return { ok: false };
     const win = windowManager ? windowManager.getMainWindow() : null;
     const pearDefault = path.join(app.getPath("appData"), "YouTube Music", "config.json");
     const picked = await dialog.showOpenDialog(win || undefined, {
@@ -881,18 +912,24 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.HOT_CUES_SET, async (ev, payload) => {
-    if (!isTrustedUiSender(ev) && !isYtmSender(ev)) return null;
+    const fromPopover = isPopoverSender(ev);
+    const fromYtm = isYtmSender(ev);
+    if (!fromPopover && !fromYtm) return null;
     if (!payload || typeof payload !== "object") return null;
     const cur = settingsStore.get();
     const nextMap = setTrackHotCue(cur.hotCues, payload.videoId, payload.slot, payload.cue);
-    return handleSettingsUpdate({ hotCues: nextMap });
+    const next = await handleSettingsUpdate({ hotCues: nextMap });
+    return fromPopover ? next : pickYtmSettings(next);
   });
 
   ipcMain.handle(IPC.HOT_CUES_CLEAR, async (ev, videoId) => {
-    if (!isTrustedUiSender(ev) && !isYtmSender(ev)) return null;
+    const fromPopover = isPopoverSender(ev);
+    const fromYtm = isYtmSender(ev);
+    if (!fromPopover && !fromYtm) return null;
     const cur = settingsStore.get();
     const nextMap = clearTrackHotCues(cur.hotCues, videoId);
-    return handleSettingsUpdate({ hotCues: nextMap });
+    const next = await handleSettingsUpdate({ hotCues: nextMap });
+    return fromPopover ? next : pickYtmSettings(next);
   });
 
   ipcMain.handle(IPC.PLAYLIST_TRUE_SHUFFLE, async (ev, videoIds) => {
@@ -936,12 +973,12 @@ function registerIpcHandlers(ytmSession) {
   });
 
   ipcMain.handle(IPC.STATS_RESET, (ev) => {
-    if (!isTrustedUiSender(ev) || !statsStore) return null;
+    if (!isPopoverSender(ev) || !statsStore) return null;
     return statsStore.reset();
   });
 
   ipcMain.handle(IPC.STATS_EXPORT, async (ev) => {
-    if (!isTrustedUiSender(ev) || !statsStore) return { ok: false };
+    if (!isPopoverSender(ev) || !statsStore) return { ok: false };
     const win = windowManager ? windowManager.getMainWindow() : null;
     const picked = await dialog.showSaveDialog(win || undefined, {
       title: "Export Local Listening Stats",
@@ -1066,33 +1103,43 @@ function registerIpcHandlers(ytmSession) {
 
   ipcMain.on(IPC.STATE_UPDATE, (ev, msg) => {
     if (!isYtmSender(ev) || !msg || typeof msg !== "object") return;
-    if (msg.type === "UPDATE" && msg.data) {
+    if (msg.type === "UPDATE" && msg.data && typeof msg.data === "object") {
+      const cleanVid =
+        typeof msg.data.videoId === "string" && /^[a-zA-Z0-9_-]{11}$/.test(msg.data.videoId)
+          ? msg.data.videoId
+          : null;
+      const sanitizedData = {
+        ...msg.data,
+        videoId: cleanVid,
+        songUrl: cleanVid ? `${YTM_URL}/watch?v=${cleanVid}` : YTM_URL,
+        artworkUrl: sanitizeArtworkUrl(msg.data.artworkUrl),
+      };
       const prevArt = lastPlaybackState && lastPlaybackState.artworkUrl;
       const prevVid = lastPlaybackState && lastPlaybackState.videoId;
       const prevPaused = lastPlaybackState && lastPlaybackState.paused;
-      lastPlaybackState = msg.data;
-      if (msg.data.videoId && (msg.data.videoId !== prevVid || (msg.data.paused && !prevPaused))) {
+      lastPlaybackState = sanitizedData;
+      if (sanitizedData.videoId && (sanitizedData.videoId !== prevVid || (sanitizedData.paused && !prevPaused))) {
         persistLastTrackNow(true);
       } else {
         persistLastTrackNow(false);
       }
-      bridgeManager.sendUpdate(msg.data);
-      osIntegration.updatePlaybackState(msg.data);
-      osIntegration.showTrackNotification(msg.data);
-      windowManager.setWindowTitle(formatWindowTitle(msg.data));
-      if (sleepTimer) sleepTimer.onTrackUpdate(msg.data);
-      if (statsStore) statsStore.onPlaybackState(msg.data);
-      if (lastFmClient) lastFmClient.onPlaybackState(msg.data).catch(() => {});
-      if (listenBrainzClient) listenBrainzClient.onPlaybackState(msg.data).catch(() => {});
-      if (companionApi) companionApi.updateState(msg.data);
+      bridgeManager.sendUpdate(sanitizedData);
+      osIntegration.updatePlaybackState(sanitizedData);
+      osIntegration.showTrackNotification(sanitizedData);
+      windowManager.setWindowTitle(formatWindowTitle(sanitizedData));
+      if (sleepTimer) sleepTimer.onTrackUpdate(sanitizedData);
+      if (statsStore) statsStore.onPlaybackState(sanitizedData);
+      if (lastFmClient) lastFmClient.onPlaybackState(sanitizedData).catch(() => {});
+      if (listenBrainzClient) listenBrainzClient.onPlaybackState(sanitizedData).catch(() => {});
+      if (companionApi) companionApi.updateState(sanitizedData);
       if (
         dynamicTheme &&
         settingsStore.get().theme === "dynamic" &&
-        msg.data.artworkUrl &&
-        msg.data.artworkUrl !== prevArt
+        sanitizedData.artworkUrl &&
+        sanitizedData.artworkUrl !== prevArt
       ) {
         dynamicTheme
-          .extractForUrl(msg.data.artworkUrl)
+          .extractForUrl(sanitizedData.artworkUrl)
           .then((pal) => {
             if (pal && settingsStore.get().theme === "dynamic") {
               windowManager.applyStyles(settingsStore.get(), pal);
@@ -1100,11 +1147,8 @@ function registerIpcHandlers(ytmSession) {
           })
           .catch(() => {});
       }
-      const win = windowManager.getMainWindow();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send(IPC.STATE_UPDATE, msg.data);
-      }
-      windowManager.sendToLyrics(IPC.STATE_UPDATE, msg.data);
+      windowManager.sendToShell(IPC.STATE_UPDATE, sanitizedData);
+      windowManager.sendToLyrics(IPC.STATE_UPDATE, sanitizedData);
     } else if (msg.type === "CLEAR") {
       lastPlaybackState = null;
       bridgeManager.sendClear();
@@ -1176,7 +1220,10 @@ app.whenReady().then(async () => {
   await waitForWidevineComponents();
 
   const userData = app.getPath("userData");
-  settingsStore = createSettingsStore(path.join(userData, "settings.json"));
+  applyDefaultSessionHardening(session.defaultSession);
+  settingsStore = createSettingsStore(path.join(userData, "settings.json"), {
+    cryptoBackend: safeStorage,
+  });
   statsStore = createStatsStore(path.join(userData, "stats.json"));
   const initialSettings = settingsStore.get();
 
@@ -1245,6 +1292,7 @@ app.whenReady().then(async () => {
 
   const ytmSession = session.fromPartition(YTM_PARTITION);
 
+  let reactionTimestamps = [];
   bridgeManager = createBridgeManager({
     sourceDir: getBridgeSourceDir(),
     stageDir: path.join(userData, "bridge"),
@@ -1257,12 +1305,23 @@ app.whenReady().then(async () => {
         (s && s.listenAlong) ||
           (bridgeManager && bridgeManager.getStatus().tunnelStatus === "ready")
       );
-      if (tunnelActive && (!s || s.showHostReactions !== false) && windowManager) {
-        windowManager.sendToYtm(IPC.HOST_REACTION, emoji);
-      }
+      if (!tunnelActive || (s && s.showHostReactions === false) || !windowManager) return;
+      const now = Date.now();
+      reactionTimestamps = reactionTimestamps.filter((t) => now - t < 1000);
+      if (reactionTimestamps.length >= 10) return;
+      reactionTimestamps.push(now);
+      windowManager.sendToYtm(IPC.HOST_REACTION, emoji);
     },
     onRtcMessage: (msg) => {
-      if (windowManager) windowManager.sendToYtm(IPC.RTC_TO_YTM, msg);
+      if (!windowManager || !msg || typeof msg !== "object") return;
+      if (msg.type === "RTC_RESET") {
+        windowManager.sendToYtm(IPC.RTC_TO_YTM, msg);
+        return;
+      }
+      const s = settingsStore && settingsStore.get();
+      if (s && s.rpcEnabled && s.listenAlong && s.listenAlongMode === "webrtc") {
+        windowManager.sendToYtm(IPC.RTC_TO_YTM, msg);
+      }
     },
     onRequestSync: () => {
       if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "FORCE_SYNC" });

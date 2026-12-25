@@ -1,5 +1,9 @@
 "use strict";
 
+// Prevent drag-and-drop file/link navigation inside privileged Lyrics drawer
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
 const lyricsTitle = document.getElementById("lyrics-title");
 const lyricsArtist = document.getElementById("lyrics-artist");
 const lyricsBadge = document.getElementById("lyrics-badge");

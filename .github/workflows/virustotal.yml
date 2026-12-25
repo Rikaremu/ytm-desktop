@@ -27,13 +27,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
-          elif [ -n "${{ github.event.release.tag_name }}" ]; then
-            TAG="${{ github.event.release.tag_name }}"
+          elif [ -n "$RELEASE_TAG" ]; then
+            TAG="$RELEASE_TAG"
           else
             TAG="$(gh release view --json tagName -q .tagName)"
+          fi
+          if ! [[ "$TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag format: $TAG"
+            exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           mkdir -p /tmp/rel_asset
@@ -98,12 +103,13 @@ jobs:
                   "-fsS",
                   "--max-time",
                   "300",
-                  "-H",
-                  f"x-apikey: {key}",
+                  "-K",
+                  "-",
                   "-F",
                   f"file=@{exe_path}",
                   upload_url,
               ],
+              input=f'header = "x-apikey: {key}"\n',
               text=True,
           )
           resp = json.loads(out)
@@ -178,11 +184,13 @@ jobs:
           PY
 
       - name: Commit updated SHA256SUMS.txt & README.md
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
         run: |
           if [ -n "$(git status --porcelain SHA256SUMS.txt README.md)" ]; then
             git config user.name "Rikaremu"
             git config user.email "55464905+Rikaremu@users.noreply.github.com"
             git add SHA256SUMS.txt README.md
-            git commit -m "Update SHA-256 & VirusTotal links for ${{ steps.rel.outputs.tag }}"
+            git commit -m "Update SHA-256 & VirusTotal links for $TAG"
             git push origin main
           fi

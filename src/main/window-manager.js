@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { BrowserWindow, WebContentsView, screen } = require("electron");
 const {
   YTM_URL,
@@ -24,6 +25,37 @@ const TITLEBAR_HEIGHT = 36;
 const MINI_WIDTH = 360;
 const MINI_HEIGHT = 116;
 const MINI_HEIGHT_LYRICS = 142;
+
+const SHELL_HTML_PATH = path.join(__dirname, "../renderer/shell/index.html");
+const POPOVER_HTML_PATH = path.join(__dirname, "../renderer/popover/index.html");
+const LYRICS_HTML_PATH = path.join(__dirname, "../renderer/lyrics/index.html");
+const UI_URLS = Object.freeze({
+  shell: pathToFileURL(SHELL_HTML_PATH).href,
+  popover: pathToFileURL(POPOVER_HTML_PATH).href,
+  lyrics: pathToFileURL(LYRICS_HTML_PATH).href,
+});
+
+function isExactYtmOrigin(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  try {
+    return new URL(rawUrl).origin === "https://music.youtube.com";
+  } catch (_) {
+    return false;
+  }
+}
+
+function lockUiWebContents(wc, expectedUrl) {
+  const normExpected = String(expectedUrl || "").toLowerCase();
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.on("will-navigate", (ev, targetUrl) => {
+    if (String(targetUrl || "").toLowerCase() !== normExpected) {
+      ev.preventDefault();
+    }
+  });
+  wc.on("will-redirect", (ev) => {
+    ev.preventDefault();
+  });
+}
 
 function buildUiTweaksCss(uiTweaks, dynamicPalette = null) {
   if (!uiTweaks || typeof uiTweaks !== "object") return "";
@@ -399,7 +431,7 @@ function createWindowManager({
       if (!ytmView || ytmView.webContents.isDestroyed()) return;
       const wc = ytmView.webContents;
       const url = wc.getURL() || "";
-      if (!url.startsWith("https://music.youtube.com")) return;
+      if (!isExactYtmOrigin(url)) return;
 
       try {
         if (themeCssKey) {
@@ -493,6 +525,7 @@ function createWindowManager({
     }
 
     mainWindow = new BrowserWindow(winOpts);
+    lockUiWebContents(mainWindow.webContents, UI_URLS.shell);
 
     ytmView = new WebContentsView({
       webPreferences: {
@@ -518,10 +551,7 @@ function createWindowManager({
     });
     lyricsView.setBackgroundColor("#0a0a0a");
     lyricsView.setVisible(false);
-    lyricsView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    lyricsView.webContents.on("will-navigate", (ev, url) => {
-      if (!String(url || "").startsWith("file:")) ev.preventDefault();
-    });
+    lockUiWebContents(lyricsView.webContents, UI_URLS.lyrics);
     mainWindow.contentView.addChildView(lyricsView);
 
     popoverView = new WebContentsView({
@@ -534,15 +564,12 @@ function createWindowManager({
     });
     popoverView.setBackgroundColor("#00000000");
     popoverView.setVisible(false);
-    popoverView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    popoverView.webContents.on("will-navigate", (ev, url) => {
-      if (!String(url || "").startsWith("file:")) ev.preventDefault();
-    });
+    lockUiWebContents(popoverView.webContents, UI_URLS.popover);
     mainWindow.contentView.addChildView(popoverView);
 
-    mainWindow.loadFile(path.join(__dirname, "../renderer/shell/index.html"));
-    popoverView.webContents.loadFile(path.join(__dirname, "../renderer/popover/index.html"));
-    lyricsView.webContents.loadFile(path.join(__dirname, "../renderer/lyrics/index.html"));
+    mainWindow.loadFile(SHELL_HTML_PATH);
+    popoverView.webContents.loadFile(POPOVER_HTML_PATH);
+    lyricsView.webContents.loadFile(LYRICS_HTML_PATH);
 
     mainWindow.on("resize", () => {
       layoutViews();
@@ -644,7 +671,7 @@ function createWindowManager({
   function reloadYtm(failedUrl) {
     if (!ytmView || ytmView.webContents.isDestroyed()) return;
     const wc = ytmView.webContents;
-    if (wc.getURL().startsWith("https://music.youtube.com")) {
+    if (isExactYtmOrigin(wc.getURL())) {
       wc.reload();
     } else {
       wc.loadURL(typeof failedUrl === "string" && failedUrl ? failedUrl : YTM_URL).catch(() => {});
@@ -676,13 +703,21 @@ function createWindowManager({
     else if (dir === "reload") ytmView.webContents.reload();
   }
 
-  function broadcastToUi(channel, payload) {
+  function sendToShell(channel, payload) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(channel, payload);
     }
+  }
+
+  function sendToPopover(channel, payload) {
     if (popoverView && !popoverView.webContents.isDestroyed()) {
       popoverView.webContents.send(channel, payload);
     }
+  }
+
+  function broadcastToUi(channel, payload) {
+    sendToShell(channel, payload);
+    sendToPopover(channel, payload);
   }
 
   function sendToYtm(channel, payload) {
@@ -753,12 +788,15 @@ function createWindowManager({
     setWindowTitle,
     flushBounds,
     broadcastToUi,
+    sendToShell,
+    sendToPopover,
     sendToYtm,
     sendToLyrics: (channel, payload) => {
       if (lyricsView && !lyricsView.webContents.isDestroyed()) {
         lyricsView.webContents.send(channel, payload);
       }
     },
+    getUiUrls: () => UI_URLS,
     isMiniMode: () => miniMode,
     isLyricsOpen: () => lyricsOpen,
     getMainWindow: () => mainWindow,

@@ -75,22 +75,25 @@ test("isGoogleAuthUrl identifies Google sign-in, consent, and youtube /signin ha
   assert.equal(isGoogleAuthUrl("not-a-url"), false);
 });
 
-test("classifyWindowOpenUrl routes Google auth popups, external links, and unsafe schemes", () => {
+test("classifyWindowOpenUrl routes Google auth popups, HTTPS external links, and rejects http/unsafe schemes", () => {
   assert.equal(classifyWindowOpenUrl("https://accounts.google.com/v3/signin"), "auth");
   assert.equal(classifyWindowOpenUrl("https://accounts.youtube.com/accounts/SetSID"), "auth");
   assert.equal(classifyWindowOpenUrl("https://consent.google.com/m"), "auth");
   assert.equal(classifyWindowOpenUrl("https://myaccount.google.com/security"), "auth");
   assert.equal(classifyWindowOpenUrl("https://github.com/Rikaremu/ytm-rpc"), "external");
-  assert.equal(classifyWindowOpenUrl("http://example.com/path"), "external");
+  assert.equal(classifyWindowOpenUrl("http://example.com/path"), "deny");
   assert.equal(classifyWindowOpenUrl("javascript:alert(1)"), "deny");
   assert.equal(classifyWindowOpenUrl("file:///C:/Windows/win.ini"), "deny");
   assert.equal(classifyWindowOpenUrl("not-a-url"), "deny");
 });
 
-test("isAllowedNavigationUrl allows only http/https navigations and rejects file/javascript/data", () => {
+test("isAllowedNavigationUrl allows only HTTPS YouTube/Google navigations and rejects third-party/http/file/javascript/data", () => {
   assert.equal(isAllowedNavigationUrl("https://music.youtube.com/"), true);
   assert.equal(isAllowedNavigationUrl("https://accounts.google.com/signin"), true);
-  assert.equal(isAllowedNavigationUrl("http://localhost:3000"), true);
+  assert.equal(isAllowedNavigationUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), true);
+  assert.equal(isAllowedNavigationUrl("http://localhost:3000"), false);
+  assert.equal(isAllowedNavigationUrl("https://evil.example.com/"), false);
+  assert.equal(isAllowedNavigationUrl("https://music.youtube.com.evil.com/"), false);
   assert.equal(isAllowedNavigationUrl("file:///C:/Windows/win.ini"), false);
   assert.equal(isAllowedNavigationUrl("javascript:alert(1)"), false);
   assert.equal(isAllowedNavigationUrl("data:text/html,<h1>x</h1>"), false);

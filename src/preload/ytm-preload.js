@@ -24,15 +24,45 @@ const { createYtmLinkCard } = require("./ytm-link-card");
 const { createWebRtcHost } = require("./ytm-webrtc-host");
 
 // Never inject tracker, ad-pruner, or EQ hooks onto Google Sign-In or non-YTM pages
-if (window.location.hostname !== "music.youtube.com") {
+if (window.location.protocol !== "https:" || window.location.hostname !== "music.youtube.com") {
   return;
 }
 
 const initialAdblockArg = process.argv.find((a) => a.startsWith("--ytm-adblock="));
 const initialAdblock = initialAdblockArg ? initialAdblockArg.endsWith("=1") : true;
 
-const NONCE = crypto.randomBytes(16).toString("hex");
-webFrame.executeJavaScript(buildMainWorldScript(NONCE, initialAdblock), true).catch(() => {});
+let initNonce = crypto.randomBytes(16).toString("hex");
+let mainWorldPort = null;
+let pendingConfigPush = false;
+
+function onMainWorldPortInit(ev) {
+  if (!initNonce || ev.source !== window || ev.origin !== window.location.origin) return;
+  const msg = ev.data;
+  if (!msg || msg.source !== "ytm-desktop-main" || msg.nonce !== initNonce || msg.type !== "PORT_INIT") {
+    return;
+  }
+  const port = ev.ports && ev.ports[0];
+  if (!port) return;
+  initNonce = null;
+  window.removeEventListener("message", onMainWorldPortInit);
+  mainWorldPort = port;
+  mainWorldPort.onmessage = (pe) => {
+    const pmsg = pe && pe.data;
+    if (!pmsg || typeof pmsg !== "object") return;
+    if (pmsg.type === "EME_STATE") {
+      ipcRenderer.send(IPC.EQ_EME_STATE, { active: Boolean(pmsg.active) });
+    } else if (pmsg.type === "STREAM_INFO" && pmsg.info) {
+      ipcRenderer.send(IPC.STREAM_INFO, pmsg.info);
+    }
+  };
+  mainWorldPort.start();
+  if (pendingConfigPush) {
+    pendingConfigPush = false;
+    pushConfigToMainWorld();
+  }
+}
+window.addEventListener("message", onMainWorldPortInit);
+webFrame.executeJavaScript(buildMainWorldScript(initNonce, initialAdblock), true).catch(() => {});
 
 let currentSettings = {
   adblock: initialAdblock,
@@ -180,34 +210,22 @@ ipcRenderer.on(IPC.YT_LINK_BANNER, (_ev, payload) => {
 });
 
 function pushConfigToMainWorld() {
+  if (!mainWorldPort) {
+    pendingConfigPush = true;
+    return;
+  }
   try {
-    window.postMessage(
-      {
-        source: "ytm-desktop-preload",
-        nonce: NONCE,
-        type: "CONFIG",
-        adblock: Boolean(currentSettings.adblock),
-        nonStop: Boolean(currentSettings.nonStop),
-        addToTopOfPlaylist: Boolean(currentSettings.addToTopOfPlaylist),
-        eq: currentSettings.eq,
-        audioFx: currentSettings.audioFx,
-        addonPrefs: currentSettings.addonPrefs,
-      },
-      window.location.origin
-    );
+    mainWorldPort.postMessage({
+      type: "CONFIG",
+      adblock: Boolean(currentSettings.adblock),
+      nonStop: Boolean(currentSettings.nonStop),
+      addToTopOfPlaylist: Boolean(currentSettings.addToTopOfPlaylist),
+      eq: currentSettings.eq,
+      audioFx: currentSettings.audioFx,
+      addonPrefs: currentSettings.addonPrefs,
+    });
   } catch (_) {}
 }
-
-window.addEventListener("message", (ev) => {
-  if (ev.source !== window || ev.origin !== window.location.origin) return;
-  const msg = ev.data;
-  if (!msg || msg.source !== "ytm-desktop-main" || msg.nonce !== NONCE) return;
-  if (msg.type === "EME_STATE") {
-    ipcRenderer.send(IPC.EQ_EME_STATE, { active: Boolean(msg.active) });
-  } else if (msg.type === "STREAM_INFO" && msg.info) {
-    ipcRenderer.send(IPC.STREAM_INFO, msg.info);
-  }
-});
 
 // Ported directly from Rika's ytm-rpc/extension/content.js
 function getPrimaryVideo() {
@@ -853,6 +871,7 @@ let userBaseVolume = null;
 let lastAppliedFadeVol = null;
 let fadeInterval = null;
 let volToastHost = null;
+let volToastEl = null;
 let volToastTimer = null;
 let lastSkippedDislikedId = null;
 let lastTrackChangedAt = 0;
@@ -931,16 +950,15 @@ function showCornerToast(text) {
     volToastHost = document.createElement("div");
     volToastHost.style.cssText =
       "position:fixed;right:20px;bottom:86px;z-index:2147483646;pointer-events:none;";
-    const sh = volToastHost.attachShadow({ mode: "open" });
+    const sh = volToastHost.attachShadow({ mode: "closed" });
     const vt = document.createElement("div");
-    vt.id = "vt";
     vt.style.cssText =
       "padding:6px 12px;border-radius:8px;background:rgba(16,16,18,0.92);border:1px solid rgba(255,255,255,0.14);color:#fff;font:600 12px/1.2 -apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,0.45);font-variant-numeric:tabular-nums;";
     sh.appendChild(vt);
+    volToastEl = vt;
     document.body.appendChild(volToastHost);
   }
-  const el = volToastHost.shadowRoot && volToastHost.shadowRoot.getElementById("vt");
-  if (el) el.textContent = String(text || "");
+  if (volToastEl) volToastEl.textContent = String(text || "");
   volToastHost.style.display = "block";
   if (volToastTimer) clearTimeout(volToastTimer);
   volToastTimer = setTimeout(() => {
@@ -1373,8 +1391,11 @@ function startObservers() {
   linkCard.attach();
 
   // Track genuine user interaction so Disable Autoplay on Launch never interferes afterwards
-  window.addEventListener("pointerdown", () => { userInteractedSinceLoad = true; }, { passive: true, capture: true });
+  window.addEventListener("pointerdown", (ev) => {
+    if (ev.isTrusted) userInteractedSinceLoad = true;
+  }, { passive: true, capture: true });
   window.addEventListener("keydown", (ev) => {
+    if (!ev.isTrusted) return;
     userInteractedSinceLoad = true;
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f") {
       if (playlistTools.focusFilter()) {

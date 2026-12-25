@@ -296,6 +296,68 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
     };
   }
 
+  function isAllowedProviderUrl(rawUrl, provider) {
+    if (typeof rawUrl !== "string") return false;
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== "https:" || u.port || u.username || u.password) return false;
+      const h = u.hostname.toLowerCase();
+      if (provider === "spotify") return h === "open.spotify.com" || h === "play.spotify.com";
+      if (provider === "soundcloud") return h === "soundcloud.com" || h === "www.soundcloud.com" || h === "m.soundcloud.com";
+      if (provider === "apple") return h === "music.apple.com";
+      if (provider === "bandcamp") return h.endsWith(".bandcamp.com") && h.length > ".bandcamp.com".length;
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function fetchBoundedText(startUrl, provider, headers, maxBytes, timeoutMs) {
+    let currentUrl = startUrl;
+    for (let hop = 0; hop <= 3; hop++) {
+      if (!isAllowedProviderUrl(currentUrl, provider)) return null;
+      const res = await fetchFn(currentUrl, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res) return null;
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers && typeof res.headers.get === "function" ? res.headers.get("location") : null;
+        if (!loc || hop === 3) return null;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      if (!res.ok) return null;
+      if (res.body && typeof res.body.getReader === "function") {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+          while (total < maxBytes) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const buf = Buffer.from(value);
+            const remain = maxBytes - total;
+            chunks.push(buf.length > remain ? buf.subarray(0, remain) : buf);
+            total += buf.length;
+          }
+        } finally {
+          reader.cancel().catch(() => {});
+        }
+        return Buffer.concat(chunks).toString("utf8");
+      }
+      if (typeof res.text === "function") {
+        return String(await res.text()).slice(0, maxBytes);
+      }
+      if (typeof res.json === "function") {
+        return JSON.stringify(await res.json()).slice(0, maxBytes);
+      }
+      return null;
+    }
+    return null;
+  }
+
   async function fetchExternalMetadata(parsed) {
     if (!parsed || typeof fetchFn !== "function") return null;
     // Try public oEmbed first for Spotify & SoundCloud (fast, reliable JSON)
@@ -305,9 +367,15 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
           ? `https://open.spotify.com/oembed?url=${encodeURIComponent(parsed.url)}`
           : `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(parsed.url)}`;
       try {
-        const res = await fetchFn(oembedUrl, { signal: AbortSignal.timeout(4500) });
-        if (res && res.ok) {
-          const json = await res.json();
+        const rawJson = await fetchBoundedText(
+          oembedUrl,
+          parsed.provider,
+          { Accept: "application/json" },
+          65_536,
+          4500
+        );
+        if (rawJson) {
+          const json = JSON.parse(rawJson);
           if (json && typeof json.title === "string" && json.title.trim()) {
             return {
               title: json.title.trim(),
@@ -320,13 +388,16 @@ function createYtLinkResolver({ fetchFn = globalThis.fetch, ttlMs = 10 * 60 * 10
     }
 
     // Fallback (and primary for Apple Music / Bandcamp): fetch public page HTML Open Graph tags
+    // Strictly pinned to provider HTTPS hosts (rejects Bandcamp Pro custom-domain / loopback redirects)
     try {
-      const res = await fetchFn(parsed.url, {
-        headers: { Accept: "text/html,application/xhtml+xml" },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (res && res.ok) {
-        const html = (await res.text()).slice(0, 65_536);
+      const html = await fetchBoundedText(
+        parsed.url,
+        parsed.provider,
+        { Accept: "text/html,application/xhtml+xml" },
+        65_536,
+        5000
+      );
+      if (html) {
         const og = extractOgMetadataFromHtml(html, parsed.provider);
         if (og && og.title) {
           return {

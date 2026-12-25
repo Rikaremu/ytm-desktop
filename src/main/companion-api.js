@@ -5,8 +5,14 @@ const {
   DEFAULT_COMPANION_PORT,
   clampCompanionPort,
   serializeNowPlaying,
+  buildOverlayScript,
   buildOverlayHtml,
 } = require("../shared/companion-api-core");
+
+const OVERLAY_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; " +
+  "img-src https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com https://*.gstatic.com; " +
+  "frame-ancestors 'none'";
 
 function createCompanionApiServer({ onStatus } = {}) {
   let server = null;
@@ -16,6 +22,7 @@ function createCompanionApiServer({ onStatus } = {}) {
   let latestState = null;
   let latestStateAt = Date.now();
   const overlayHtml = buildOverlayHtml();
+  const overlayJs = buildOverlayScript();
 
   function getStatus() {
     return {
@@ -31,32 +38,78 @@ function createCompanionApiServer({ onStatus } = {}) {
     if (typeof onStatus === "function") onStatus(getStatus());
   }
 
+  function isAllowedHostHeader(host) {
+    if (typeof host !== "string") return false;
+    const h = host.trim().toLowerCase();
+    return h === `127.0.0.1:${activePort}` || h === `localhost:${activePort}`;
+  }
+
+  function allowedCorsOrigin(origin) {
+    if (typeof origin !== "string") return null;
+    const o = origin.trim().toLowerCase();
+    if (o === `http://127.0.0.1:${activePort}` || o === `http://localhost:${activePort}`) {
+      return origin.trim();
+    }
+    return null;
+  }
+
   function handleRequest(req, res) {
     if (!req || req.method !== "GET") {
-      res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+      res.writeHead(405, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      });
       res.end("Method Not Allowed");
+      return;
+    }
+    // Reject DNS rebinding attempts where Host is not loopback on our bound port
+    if (!isAllowedHostHeader(req.headers && req.headers.host)) {
+      res.writeHead(403, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end("Forbidden");
       return;
     }
     const urlPath = (req.url || "/").split("?")[0];
     if (urlPath === "/api/now-playing") {
       const payload = serializeNowPlaying(latestState, latestStateAt, Date.now());
-      res.writeHead(200, {
+      const headers = {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
-      });
+        "X-Content-Type-Options": "nosniff",
+        Vary: "Origin",
+      };
+      const corsOrigin = allowedCorsOrigin(req.headers && req.headers.origin);
+      if (corsOrigin) headers["Access-Control-Allow-Origin"] = corsOrigin;
+      res.writeHead(200, headers);
       res.end(JSON.stringify(payload));
+      return;
+    }
+    if (urlPath === "/overlay.js") {
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(overlayJs);
       return;
     }
     if (urlPath === "/overlay" || urlPath === "/") {
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
+        "Content-Security-Policy": OVERLAY_CSP,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
       });
       res.end(overlayHtml);
       return;
     }
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(404, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+    });
     res.end("Not Found");
   }
 

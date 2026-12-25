@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { createProgressSmoother } = require("../src/shared/progress-smoother");
-const { serializeNowPlaying, buildOverlayHtml } = require("../src/shared/companion-api-core");
+const { serializeNowPlaying, buildOverlayScript, buildOverlayHtml } = require("../src/shared/companion-api-core");
 const {
   buildMainWorldScript,
   patchEditPlaylistBodyForTopInsert,
@@ -145,10 +145,12 @@ test("companion API serializeNowPlaying includes serverTime and OBS overlay uses
   assert.equal(payload.playing, true);
 
   const html = buildOverlayHtml();
-  assert.match(html, /createProgressSmoother/);
-  assert.match(html, /requestAnimationFrame/);
-  assert.match(html, /scaleX\(/);
-  assert.doesNotMatch(html, /lastAt\s*=\s*Date\.now\(\)/, "must not reset elapsed clock on every poll");
+  const js = buildOverlayScript();
+  assert.match(html, /src="\/overlay\.js"/);
+  assert.match(js, /createProgressSmoother/);
+  assert.match(js, /requestAnimationFrame/);
+  assert.match(js, /scaleX\(/);
+  assert.doesNotMatch(js, /lastAt\s*=\s*Date\.now\(\)/, "must not reset elapsed clock on every poll");
 });
 
 test("patchEditPlaylistBodyForTopInsert prepends ACTION_SET_ADD_TO_TOP only when enabled for add actions", () => {
