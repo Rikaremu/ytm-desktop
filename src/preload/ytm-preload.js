@@ -21,6 +21,7 @@ const { DEFAULT_ADDON_PREFS } = require("../shared/settings-schema");
 const { buildMainWorldScript } = require("./ytm-main-world");
 const { createPlaylistTools } = require("./ytm-playlist-tools");
 const { createYtmLinkCard } = require("./ytm-link-card");
+const { createWebRtcHost } = require("./ytm-webrtc-host");
 
 // Never inject tracker, ad-pruner, or EQ hooks onto Google Sign-In or non-YTM pages
 if (window.location.hostname !== "music.youtube.com") {
@@ -49,6 +50,7 @@ let currentSettings = {
   disableAutoplayOnLaunch: false,
   addToTopOfPlaylist: false,
   audioOutputDeviceId: "",
+  rtcBitrate: 128,
   eq: { enabled: false, preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   audioFx: { ...DEFAULT_AUDIO_FX },
   hotCuesEnabled: false,
@@ -63,6 +65,7 @@ ipcRenderer
   .then((s) => {
     if (s && typeof s === "object") {
       currentSettings = s;
+      webrtcHost.setBitrate(currentSettings.rtcBitrate);
       pushConfigToMainWorld();
       applyPlaybackSpeed();
       applyAudioOutputDevice();
@@ -155,6 +158,18 @@ function showHostReaction(emoji) {
     stage.appendChild(sp);
   } catch (_) {}
 }
+
+const webrtcHost = createWebRtcHost({
+  getPrimaryVideo: () => getPrimaryVideo(),
+  isHostAdShowing: () => isHostAdShowing(),
+  sendToBridge: (msg) => ipcRenderer.send(IPC.RTC_FROM_YTM, msg),
+  onAdEnded: () => sendUpdate(true),
+  initialBitrateKbps: currentSettings.rtcBitrate,
+});
+
+ipcRenderer.on(IPC.RTC_TO_YTM, (_ev, msg) => {
+  webrtcHost.handleBridgeMessage(msg);
+});
 
 ipcRenderer.on(IPC.HOST_REACTION, (_ev, emoji) => {
   showHostReaction(emoji);
@@ -749,7 +764,13 @@ function sendUpdate(force = false) {
   }
 
   const now = Date.now();
+  const vidChanged = Boolean(
+    lastSent && lastSent.type === "STATE" && state.videoId && state.videoId !== lastSent.videoId
+  );
   if (force || shouldSendStateUpdate(lastSent, state, now)) {
+    if (vidChanged && webrtcHost.hasActivePeers()) {
+      webrtcHost.markTrackNeedsSwap();
+    }
     dispatchState(state);
   }
 }
@@ -770,7 +791,16 @@ function hookVideo() {
     };
 
     video.addEventListener("play", onEvent);
-    video.addEventListener("playing", onEvent);
+    video.addEventListener("playing", () => {
+      if (video === getPrimaryVideo()) webrtcHost.onVideoMediaEvent(video);
+      onEvent();
+    });
+    video.addEventListener("loadeddata", () => {
+      if (video === getPrimaryVideo()) webrtcHost.onVideoMediaEvent(video);
+    });
+    video.addEventListener("canplay", () => {
+      if (video === getPrimaryVideo()) webrtcHost.onVideoMediaEvent(video);
+    });
     video.addEventListener("pause", () => {
       dismissContinueWatchingIfPresent();
       onEvent();
@@ -778,9 +808,13 @@ function hookVideo() {
     video.addEventListener("seeked", onEvent);
     video.addEventListener("ratechange", onEvent);
     video.addEventListener("loadedmetadata", onEvent);
-    video.addEventListener("durationchange", onEvent);
+    video.addEventListener("durationchange", () => {
+      if (video === getPrimaryVideo()) webrtcHost.onVideoMediaEvent(video);
+      onEvent();
+    });
     video.addEventListener("timeupdate", () => {
       if (video !== getPrimaryVideo()) return;
+      webrtcHost.onVideoTimeUpdate(video);
       checkSponsorBlockSkip(video);
       if (!video.paused && lastSent && lastSent.type === "STATE" && !lastSent.isLive) {
         const elapsedSec = Math.max(0, (Date.now() - (lastSent.timestamp || Date.now())) / 1000);
@@ -792,6 +826,7 @@ function hookVideo() {
     });
     video.addEventListener("emptied", () => {
       if (video !== getPrimaryVideo()) return;
+      webrtcHost.onVideoEmptied();
       if (clearTimer) clearTimeout(clearTimer);
       clearTimer = setTimeout(() => {
         clearTimer = null;
@@ -1098,6 +1133,7 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   const prevExpVol = currentSettings.exponentialVolume;
   const prevSink = currentSettings.audioOutputDeviceId;
   currentSettings = nextSettings;
+  webrtcHost.setBitrate(currentSettings.rtcBitrate);
   pushConfigToMainWorld();
   if ((prevFade && !currentSettings.fadeTransitions) || (prevExpVol && !currentSettings.exponentialVolume)) {
     restoreFadeVolume();
@@ -1398,12 +1434,43 @@ function startObservers() {
   refreshAudioOutputDevices();
 
   let hookTimer = null;
+  let adObservedEl = null;
+  let adClassObserver = null;
+  function attachAdObserver() {
+    const mp = document.getElementById("movie_player");
+    if (mp === adObservedEl) return;
+    if (adClassObserver) {
+      try {
+        adClassObserver.disconnect();
+      } catch (_) {}
+      adClassObserver = null;
+    }
+    adObservedEl = mp;
+    if (mp) {
+      adClassObserver = new MutationObserver(() => {
+        webrtcHost.syncAdMute();
+      });
+      adClassObserver.observe(mp, { attributes: true, attributeFilter: ["class"] });
+    }
+    webrtcHost.syncAdMute();
+  }
+
+  window.addEventListener("yt-navigate-finish", () => {
+    hookVideo();
+    attachAdObserver();
+    if (webrtcHost.hasActivePeers() && !webrtcHost.isAdMuted()) {
+      webrtcHost.markTrackNeedsSwap();
+    }
+    setTimeout(() => sendUpdate(true), 400);
+  });
+
   if (document.documentElement) {
     new MutationObserver(() => {
       if (hookTimer) return;
       hookTimer = setTimeout(() => {
         hookTimer = null;
         hookVideo();
+        attachAdObserver();
         applyPlaybackSpeed();
         if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
         dismissContinueWatchingIfPresent();
@@ -1415,6 +1482,7 @@ function startObservers() {
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
   hookVideo();
+  attachAdObserver();
   applyPlaybackSpeed();
   if (currentSettings.audioOutputDeviceId) applyAudioOutputDevice();
   playlistTools.tick();
@@ -1454,6 +1522,7 @@ if (document.readyState === "loading") {
 }
 
 window.addEventListener("pagehide", () => {
+  webrtcHost.closeAll();
   if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
   if (durTimer) { clearTimeout(durTimer); durTimer = null; }
   if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }

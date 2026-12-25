@@ -1,5 +1,17 @@
 # YTM Desktop by Rika Changelog
 
+## Date: 2026-12-25 (v1.4.1 — ytm-rpc v1.5.1 Bridge: 0.05× Smooth PLL Sync, Optional WebRTC Live Audio P2P Mode, Speed-Scaled Discord RPC & Editable Max Listeners)
+
+### Bundled Companion Bridge (`ytm-rpc` v1.5.1)
+- **Upgraded Bundled `ytm_bridge.exe` Runtime to `ytm-rpc` v1.5.1:**
+  - **0.05× Native Playback Speed & Smooth PLL Drift Sync (YT Sync):** Listen Along rooms now lock YouTube's 0.05× speed steps natively (e.g. `1.15×`, `1.65×`), smoothly nudge in-between speeds (e.g. `1.69×`) with ±0.05× PLL micro-adjustments, compensate for WebSocket RTT/2 network latency, and include listener **Sync Offset** + **Beat Glow** controls and faster Cloudflare tunnel startup.
+  - **Speed-Scaled Discord Rich Presence Progress Bars & Playback Speed Badge:** Discord progress bars now advance at your actual playback speed (`0.25×`–`2×+`), with a new **Playback Speed Badge** toggle under **Settings → Social → Discord** (on by default) to show or hide the `1.25×` speed tag when not at `1×`.
+  - **Slave→Master Failover Hardening:** Secondary (`Slave`) bridge instances no longer overwrite an active Master's Listen Along tunnel on startup `READY`, and cleanly replay local RPC/Listen Along settings if promoted to Master.
+
+### Added
+- **Optional Live Audio Mode (WebRTC P2P Streaming · Beta):** Added a **Sync Mode** selector under **Settings → Social → Listen Along** to choose between **YT Sync (0.05× + PLL · Recommended)** and **Live Audio (WebRTC P2P · Beta)**. Live Audio captures the app's active player audio (`captureStream()`) and broadcasts Hi-Fi stereo Opus (`96` / `128` / `192` kbps, `contentHint = "music"`, FEC enabled, DTX off) across a 1→4→16 P2P tree signaled over `ytm_bridge.exe`, with clean MSE track-change recapture, silence watchdog, instant 0 ms ad muting (`HOST_AD_STATE`), and automatic YT Sync fallback for strict CGNAT listeners.
+- **Editable Max Listeners:** Added a **Max Listeners** control under **Settings → Social → Listen Along** (auto-capped at `200` on Cloudflare YT Sync, or customizable up to `10,000` in Live Audio P2P mode), with smart-number parsing for typo-proof numeric input.
+
 ## Date: 2026-12-23 (v1.4.0 — ytm-rpc v1.5.0 Bridge, Audio FX Rack & 1000% Volume Booster, 0–9 Hot-Cues, True Shuffle & Discovery, Cross-Platform Links, UI Tweaks, Lyrics Romanization & Per-Addon Settings)
 
 ### Bundled Companion Bridge (`ytm-rpc` v1.5.0)

@@ -1114,6 +1114,17 @@ function registerIpcHandlers(ytmSession) {
     windowManager.broadcastToUi(IPC.EQ_EME_STATE, emeState);
   });
 
+  ipcMain.on(IPC.RTC_FROM_YTM, (ev, msg) => {
+    if (!isYtmSender(ev) || !bridgeManager || !msg || typeof msg !== "object") return;
+    if (msg.type === "HOST_RTC_SIGNAL") {
+      bridgeManager.sendRtcSignal(msg.to, msg.signal);
+    } else if (msg.type === "HOST_RTC_UNAVAILABLE") {
+      bridgeManager.sendRtcUnavailable(msg.reason);
+    } else if (msg.type === "HOST_AD_STATE") {
+      bridgeManager.sendHostAdState(Boolean(msg.adPlaying));
+    }
+  });
+
   ipcMain.on(IPC.PLAYER_COMMAND, (ev, cmd) => {
     if (!isTrustedUiSender(ev) && !isLyricsSender(ev)) return;
     windowManager.sendToYtm(IPC.PLAYER_COMMAND, cmd);
@@ -1228,9 +1239,16 @@ app.whenReady().then(async () => {
     },
     onReaction: (emoji) => {
       const s = settingsStore && settingsStore.get();
-      if (s && s.listenAlong && s.showHostReactions !== false && windowManager) {
+      const tunnelActive = Boolean(
+        (s && s.listenAlong) ||
+          (bridgeManager && bridgeManager.getStatus().tunnelStatus === "ready")
+      );
+      if (tunnelActive && (!s || s.showHostReactions !== false) && windowManager) {
         windowManager.sendToYtm(IPC.HOST_REACTION, emoji);
       }
+    },
+    onRtcMessage: (msg) => {
+      if (windowManager) windowManager.sendToYtm(IPC.RTC_TO_YTM, msg);
     },
     onRequestSync: () => {
       if (windowManager) windowManager.sendToYtm(IPC.PLAYER_COMMAND, { type: "FORCE_SYNC" });

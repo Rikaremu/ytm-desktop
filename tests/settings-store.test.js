@@ -114,6 +114,7 @@ test("pickYtmSettings strips sensitive bridge secrets and non-YTM fields", () =>
     "playbackRate",
     "preservesPitch",
     "returnDislike",
+    "rtcBitrate",
     "skipDisliked",
     "sponsorBlock",
     "sponsorBlockCategories",

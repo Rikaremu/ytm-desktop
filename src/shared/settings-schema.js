@@ -18,6 +18,14 @@ const VALID_EQ_PRESETS = new Set([...Object.keys(EQ_PRESETS), "custom"]);
 const VALID_RYD_FORMATS = new Set(["compact", "exact", "ratio"]);
 const VALID_STATUS_DISPLAY = new Set(["details", "state", "name"]);
 const VALID_YTM_APP = new Set(["ytmusic", "youtube"]);
+const VALID_LISTEN_MODES = new Set(["youtube", "webrtc"]);
+const VALID_RTC_BITRATES = new Set([96, 128, 192]);
+
+function clampMaxListeners(raw, mode) {
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < 1) return 100;
+  return mode === "webrtc" ? Math.min(10000, n) : Math.min(200, n);
+}
 const VALID_CAPTIONS_MODES = new Set(["default", "off", "en", "ja", "ko", "es", "pt", "fr", "de"]);
 const VALID_VIDEO_QUALITIES = new Set(["auto", "tiny", "small", "medium", "large", "hd720", "hd1080", "highres"]);
 
@@ -45,10 +53,14 @@ const DEFAULT_SETTINGS = Object.freeze({
   showSessionTimer: true,
   showPaused: false,
   showLyricsButton: false,
+  showPlaybackRate: true,
   statusDisplayType: "details",
   cleanTitles: false,
   ytmApp: "ytmusic",
   listenAlong: false,
+  listenAlongMode: "youtube",
+  rtcBitrate: 128,
+  maxListeners: 100,
   showHostReactions: true,
   hostName: "",
   roomPasswordEnabled: false,
@@ -213,6 +225,11 @@ function normalizeSettings(raw) {
   }
 
   const rawTheme = src.theme === "spotify" ? "emerald" : src.theme;
+  const listenAlongMode = VALID_LISTEN_MODES.has(src.listenAlongMode)
+    ? src.listenAlongMode
+    : DEFAULT_SETTINGS.listenAlongMode;
+  const rawBitrate = Number(src.rtcBitrate);
+  const rtcBitrate = VALID_RTC_BITRATES.has(rawBitrate) ? rawBitrate : DEFAULT_SETTINGS.rtcBitrate;
 
   return {
     rpcEnabled: src.rpcEnabled === undefined ? DEFAULT_SETTINGS.rpcEnabled : Boolean(src.rpcEnabled),
@@ -222,12 +239,19 @@ function normalizeSettings(raw) {
         : Boolean(src.showSessionTimer),
     showPaused: Boolean(src.showPaused),
     showLyricsButton: Boolean(src.showLyricsButton),
+    showPlaybackRate:
+      src.showPlaybackRate === undefined
+        ? DEFAULT_SETTINGS.showPlaybackRate
+        : Boolean(src.showPlaybackRate),
     statusDisplayType: VALID_STATUS_DISPLAY.has(src.statusDisplayType)
       ? src.statusDisplayType
       : DEFAULT_SETTINGS.statusDisplayType,
     cleanTitles: Boolean(src.cleanTitles),
     ytmApp: VALID_YTM_APP.has(src.ytmApp) ? src.ytmApp : DEFAULT_SETTINGS.ytmApp,
     listenAlong: Boolean(src.listenAlong),
+    listenAlongMode,
+    rtcBitrate,
+    maxListeners: clampMaxListeners(src.maxListeners, listenAlongMode),
     showHostReactions:
       src.showHostReactions === undefined
         ? DEFAULT_SETTINGS.showHostReactions
@@ -310,6 +334,7 @@ function pickYtmSettings(settings) {
     disableAutoplayOnLaunch: s.disableAutoplayOnLaunch,
     addToTopOfPlaylist: s.addToTopOfPlaylist,
     audioOutputDeviceId: s.audioOutputDeviceId,
+    rtcBitrate: s.rtcBitrate,
     eq: { ...s.eq, bands: [...s.eq.bands] },
     audioFx: { ...s.audioFx },
     hotCuesEnabled: s.hotCuesEnabled,
@@ -326,10 +351,14 @@ function didBridgeSettingsChange(prev, next) {
     Boolean(prev.showSessionTimer) !== Boolean(next.showSessionTimer) ||
     Boolean(prev.showPaused) !== Boolean(next.showPaused) ||
     Boolean(prev.showLyricsButton) !== Boolean(next.showLyricsButton) ||
+    Boolean(prev.showPlaybackRate) !== Boolean(next.showPlaybackRate) ||
     String(prev.statusDisplayType || "details") !== String(next.statusDisplayType || "details") ||
     Boolean(prev.cleanTitles) !== Boolean(next.cleanTitles) ||
     String(prev.ytmApp || "ytmusic") !== String(next.ytmApp || "ytmusic") ||
     Boolean(prev.listenAlong) !== Boolean(next.listenAlong) ||
+    String(prev.listenAlongMode || "youtube") !== String(next.listenAlongMode || "youtube") ||
+    Number(prev.rtcBitrate || 128) !== Number(next.rtcBitrate || 128) ||
+    Number(prev.maxListeners || 100) !== Number(next.maxListeners || 100) ||
     String(prev.hostName || "") !== String(next.hostName || "") ||
     Boolean(prev.roomPasswordEnabled) !== Boolean(next.roomPasswordEnabled) ||
     String(prev.roomPassword || "") !== String(next.roomPassword || "") ||

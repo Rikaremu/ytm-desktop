@@ -236,6 +236,7 @@ function createBridgeManager({
   maxWarmAttempts = 12,
   onStatus,
   onReaction = null,
+  onRtcMessage = null,
   onRequestSync = null,
   now = Date.now,
   pollIntervalMs = 1000,
@@ -289,6 +290,9 @@ function createBridgeManager({
     tunnelUrl: null,
     tunnelError: null,
     listenerCount: 0,
+    listenMode: "youtube",
+    rtcBitrate: 128,
+    maxListeners: 100,
     error: null,
   };
 
@@ -298,6 +302,9 @@ function createBridgeManager({
     status.tunnelUrl = null;
     status.tunnelError = null;
     status.listenerCount = 0;
+    status.listenMode = "youtube";
+    status.rtcBitrate = 128;
+    status.maxListeners = 100;
   }
 
   function stopTunnelWarm() {
@@ -373,6 +380,10 @@ function createBridgeManager({
 
   function applyStatusFields(msg) {
     if (!msg || typeof msg !== "object") return;
+    const prevMaster = status.master;
+    if ("master" in msg && typeof msg.master === "boolean") {
+      status.master = msg.master;
+    }
     if ("discordConnected" in msg) {
       status.discordConnected =
         typeof msg.discordConnected === "boolean" ? msg.discordConnected : null;
@@ -384,6 +395,15 @@ function createBridgeManager({
     }
     if (typeof msg.listenerCount === "number" && Number.isFinite(msg.listenerCount)) {
       status.listenerCount = Math.max(0, Math.floor(msg.listenerCount));
+    }
+    if (typeof msg.listenMode === "string") {
+      status.listenMode = msg.listenMode === "webrtc" ? "webrtc" : "youtube";
+    }
+    if (msg.rtcBitrate === 96 || msg.rtcBitrate === 128 || msg.rtcBitrate === 192) {
+      status.rtcBitrate = msg.rtcBitrate;
+    }
+    if (typeof msg.maxListeners === "number" && Number.isFinite(msg.maxListeners) && msg.maxListeners >= 1) {
+      status.maxListeners = Math.min(10000, Math.floor(msg.maxListeners));
     }
     if ("tunnelError" in msg) {
       status.tunnelError =
@@ -417,6 +437,10 @@ function createBridgeManager({
       status.tunnelUrl = null;
       status.tunnelError = null;
       status.listenerCount = 0;
+    }
+    // Slave promoted to Master after the first bridge exited: replay our settings cleanly
+    if (msg.type !== "READY" && prevMaster === false && status.master === true && lastSettings) {
+      applySettingsToBridge(lastSettings);
     }
   }
 
@@ -542,6 +566,12 @@ function createBridgeManager({
     }
   }
 
+  function sanitizeMaxListeners(raw, mode) {
+    const n = Math.floor(Number(raw));
+    if (!Number.isFinite(n) || n < 1) return 100;
+    return mode === "webrtc" ? Math.min(10000, n) : Math.min(200, n);
+  }
+
   function applySettingsToBridge(settings) {
     if (!settings) return;
     send({
@@ -549,6 +579,7 @@ function createBridgeManager({
       showSessionTimer: settings.showSessionTimer !== false,
       showPaused: Boolean(settings.showPaused),
       showLyricsButton: Boolean(settings.showLyricsButton),
+      showPlaybackRate: settings.showPlaybackRate !== false,
       statusDisplayType: settings.statusDisplayType || "details",
       cleanTitles: Boolean(settings.cleanTitles),
       ytmApp: settings.ytmApp === "youtube" ? "youtube" : "ytmusic",
@@ -556,6 +587,14 @@ function createBridgeManager({
     send({
       type: "SET_HOST_NAME",
       hostName: typeof settings.hostName === "string" ? settings.hostName.trim().slice(0, 32) : "",
+    });
+    const mode = settings.listenAlongMode === "webrtc" ? "webrtc" : "youtube";
+    const bitrate = settings.rtcBitrate === 96 || settings.rtcBitrate === 192 ? settings.rtcBitrate : 128;
+    send({
+      type: "SET_LISTEN_MODE",
+      mode,
+      bitrate,
+      maxListeners: sanitizeMaxListeners(settings.maxListeners, mode),
     });
     send({
       type: "SET_PASSWORD",
@@ -609,16 +648,19 @@ function createBridgeManager({
       applyStatusFields(msg);
       emitStatus();
       startWatchdog();
-      if (lastSettings) applySettingsToBridge(lastSettings);
+      // Only push full startup settings (and idle CLEAR) when Master so a Slave instance never clobbers Master's active tunnel or presence
+      if (lastSettings && status.master !== false) applySettingsToBridge(lastSettings);
       if (lastState && (!lastSettings || lastSettings.rpcEnabled)) {
         if (lastState.paused && !(lastSettings && lastSettings.showPaused)) {
-          send({ type: "CLEAR" });
-          clearedIdle = true;
+          if (status.master !== false) {
+            send({ type: "CLEAR" });
+            clearedIdle = true;
+          }
         } else {
           send({ type: "UPDATE", data: lastState });
           clearedIdle = false;
         }
-      } else {
+      } else if (status.master !== false) {
         send({ type: "CLEAR" });
         clearedIdle = true;
       }
@@ -628,6 +670,13 @@ function createBridgeManager({
       emitStatus();
     } else if (msg.type === "REACTION" && typeof msg.emoji === "string") {
       if (typeof onReaction === "function") onReaction(msg.emoji);
+    } else if (
+      msg.type === "RTC_ASSIGN" ||
+      msg.type === "RTC_SIGNAL" ||
+      msg.type === "RTC_PEER_LEFT" ||
+      msg.type === "RTC_RESET"
+    ) {
+      if (typeof onRtcMessage === "function") onRtcMessage(msg);
     } else if (msg.type === "OK") {
       if (!status.connected) {
         status.connected = true;
@@ -678,6 +727,7 @@ function createBridgeManager({
       resetLiveStatusFields();
       status.error = err.message;
       if (child === proc) child = null;
+      if (typeof onRtcMessage === "function") onRtcMessage({ type: "RTC_RESET" });
       emitStatus();
       scheduleReconnect();
     });
@@ -689,6 +739,7 @@ function createBridgeManager({
       status.connected = false;
       resetLiveStatusFields();
       if (child === proc) child = null;
+      if (typeof onRtcMessage === "function") onRtcMessage({ type: "RTC_RESET" });
       emitStatus();
       scheduleReconnect();
     });
@@ -751,6 +802,22 @@ function createBridgeManager({
     syncRequestedForStateAt = 0;
     clearedIdle = true;
     return send({ type: "CLEAR" });
+  }
+
+  function sendRtcSignal(to, signal) {
+    if (typeof to !== "string" || !to || !signal || typeof signal !== "object") return false;
+    return send({ type: "RTC_SIGNAL", to, signal });
+  }
+
+  function sendRtcUnavailable(reason) {
+    return send({
+      type: "RTC_HOST_UNAVAILABLE",
+      reason: typeof reason === "string" ? reason.slice(0, 160) : "Host audio capture unavailable",
+    });
+  }
+
+  function sendHostAdState(adPlaying) {
+    return send({ type: "HOST_AD_STATE", adPlaying: Boolean(adPlaying) });
   }
 
   function refreshStatus() {
@@ -818,6 +885,7 @@ function createBridgeManager({
     child = null;
     status.connected = false;
     resetLiveStatusFields();
+    if (typeof onRtcMessage === "function") onRtcMessage({ type: "RTC_RESET" });
     emitStatus();
 
     if (!proc) return sweepCloudflaredAfterStop();
@@ -883,6 +951,9 @@ function createBridgeManager({
     retryTunnelIfNeeded,
     sendUpdate,
     sendClear,
+    sendRtcSignal,
+    sendRtcUnavailable,
+    sendHostAdState,
     getStatus,
     getStageDir: () => stageDir,
   };

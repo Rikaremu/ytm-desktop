@@ -178,9 +178,21 @@ const chkRpcTimer = document.getElementById("chk-rpc-timer");
 const chkRpcPaused = document.getElementById("chk-rpc-paused");
 const chkRpcLyrics = document.getElementById("chk-rpc-lyrics");
 const chkRpcCleanTitles = document.getElementById("chk-rpc-clean-titles");
+const chkRpcSpeedBadge = document.getElementById("chk-rpc-speed-badge");
 const selRpcSidebar = document.getElementById("sel-rpc-sidebar");
 const selRpcApp = document.getElementById("sel-rpc-app");
 const chkListen = document.getElementById("chk-listen");
+const selListenMode = document.getElementById("sel-listen-mode");
+const listenModeInfo = document.getElementById("listen-mode-info");
+const listenModeTitle = document.getElementById("listen-mode-title");
+const listenModeDesc = document.getElementById("listen-mode-desc");
+const listenModeNote = document.getElementById("listen-mode-note");
+const wrapRtcBitrate = document.getElementById("wrap-rtc-bitrate");
+const selRtcBitrate = document.getElementById("sel-rtc-bitrate");
+const lblMaxListenersDesc = document.getElementById("lbl-max-listeners-desc");
+const inpMaxListeners = document.getElementById("inp-max-listeners");
+const btnSaveMaxListeners = document.getElementById("btn-save-max-listeners");
+const lblMaxListenersStatus = document.getElementById("lbl-max-listeners-status");
 const chkHostReactions = document.getElementById("chk-host-reactions");
 const inpHostName = document.getElementById("inp-host-name");
 const btnSaveHostName = document.getElementById("btn-save-host-name");
@@ -654,22 +666,24 @@ function renderBridge() {
   const tunnelLiveFromBridge = bridgeStatus.tunnelStatus === "ready";
   const showTunnel = Boolean(rpcOn && bridgeStatus.tunnelUrl && (listenOn || tunnelLiveFromBridge));
   const listeners = bridgeStatus.listenerCount || 0;
+  const isLiveAudio = bridgeStatus.listenMode === "webrtc";
   tunnelBox.classList.toggle("hidden", !showTunnel);
   if (showTunnel) {
     tunnelUrlInput.value = bridgeStatus.tunnelUrl;
     if (tunnelLabel) {
+      const prefix = isLiveAudio ? "Live Audio Link" : "Live Listen Along Link";
       tunnelLabel.textContent =
-        listeners > 0
-          ? `Live Listen Along Link · ${listeners} listening`
-          : "Live Listen Along Link";
+        listeners > 0 ? `${prefix} · ${listeners} listening` : prefix;
     }
   }
 
   if (footerStatus) {
     if (!rpcOn) footerStatus.textContent = "RPC Off";
     else if (discordMissing) footerStatus.textContent = "Waiting for Discord";
-    else if (showTunnel) footerStatus.textContent = listeners > 0 ? `Listen Along · ${listeners}` : "Listen Along Live";
-    else if (bridgeStatus.connected) footerStatus.textContent = "RPC Ready";
+    else if (showTunnel) {
+      const shortPrefix = isLiveAudio ? "Live Audio" : "Listen Along";
+      footerStatus.textContent = listeners > 0 ? `${shortPrefix} · ${listeners}` : `${shortPrefix} Live`;
+    } else if (bridgeStatus.connected) footerStatus.textContent = "RPC Ready";
     else footerStatus.textContent = "Connecting…";
   }
 
@@ -702,6 +716,65 @@ function renderBridge() {
   }
 }
 
+function updateMaxListenersStatus(val, mode, wasClamped = false) {
+  if (!lblMaxListenersStatus) return;
+  if (wasClamped) {
+    lblMaxListenersStatus.className = "mode-status warn";
+    lblMaxListenersStatus.textContent = "Auto-adjusted to 200 (max for YT Sync on Cloudflare)";
+  } else if (mode === "webrtc" && val > 200) {
+    lblMaxListenersStatus.className = "mode-status warn";
+    lblMaxListenersStatus.textContent = `Limit set to ${val} — higher rooms add relay hops & signaling load`;
+  } else {
+    lblMaxListenersStatus.className = "mode-status ok";
+    lblMaxListenersStatus.textContent = `Allowing up to ${val} listener${val === 1 ? "" : "s"}`;
+  }
+}
+
+function renderListenModeDetails(wasClamped = false) {
+  if (!settings) return;
+  const mode = settings.listenAlongMode === "webrtc" ? "webrtc" : "youtube";
+  const bitrate = settings.rtcBitrate === 96 || settings.rtcBitrate === 192 ? settings.rtcBitrate : 128;
+  const cap = mode === "webrtc" ? 10000 : 200;
+  const maxL = Math.max(1, Math.min(cap, Math.floor(Number(settings.maxListeners)) || 100));
+
+  if (selListenMode) selListenMode.value = mode;
+  if (wrapRtcBitrate) wrapRtcBitrate.classList.toggle("hidden", mode !== "webrtc");
+  if (selRtcBitrate) selRtcBitrate.value = String(bitrate);
+  if (listenModeInfo) listenModeInfo.classList.toggle("webrtc", mode === "webrtc");
+
+  if (mode === "webrtc") {
+    if (listenModeTitle) listenModeTitle.textContent = "Live Audio Stream (WebRTC P2P · Beta)";
+    if (listenModeDesc) {
+      listenModeDesc.textContent =
+        "Streams your exact app audio (EQ, speed, pitch & non-music tracks) in stereo Opus over a 1→4→16 P2P tree. Ad breaks mute at 0 ms.";
+    }
+    if (listenModeNote) {
+      listenModeNote.textContent = `Needs: ~${bitrate}–${bitrate * 4} kbps host upload + public STUN (direct P2P shares IP with room peers). Strict CGNAT listeners auto-fall back to YT Sync.`;
+    }
+    if (lblMaxListenersDesc) {
+      lblMaxListenersDesc.textContent = "Custom room limit (up to 10,000 in Live Audio P2P mode)";
+    }
+  } else {
+    if (listenModeTitle) listenModeTitle.textContent = "YouTube Sync (0.05× + Smooth PLL · Recommended)";
+    if (listenModeDesc) {
+      listenModeDesc.textContent =
+        "Friends load the track in YouTube's embed synced to your clock with ping compensation. Locks 0.05× speeds natively and smoothly nudges in-between speeds.";
+    }
+    if (listenModeNote) {
+      listenModeNote.textContent =
+        "Needs: zero host upload bandwidth; works reliably behind any ISP/CGNAT. Uploader-blocked tracks show synced progress only.";
+    }
+    if (lblMaxListenersDesc) {
+      lblMaxListenersDesc.textContent = "Concurrent room limit (auto-capped at 200 on Cloudflare YT Sync)";
+    }
+  }
+
+  if (inpMaxListeners && document.activeElement !== inpMaxListeners) {
+    inpMaxListeners.value = String(maxL);
+  }
+  updateMaxListenersStatus(maxL, mode, wasClamped);
+}
+
 function renderSettings() {
   if (!settings) return;
   chkRpc.checked = Boolean(settings.rpcEnabled);
@@ -709,9 +782,11 @@ function renderSettings() {
   chkRpcPaused.checked = Boolean(settings.showPaused);
   chkRpcLyrics.checked = Boolean(settings.showLyricsButton);
   chkRpcCleanTitles.checked = Boolean(settings.cleanTitles);
+  if (chkRpcSpeedBadge) chkRpcSpeedBadge.checked = settings.showPlaybackRate !== false;
   selRpcSidebar.value = settings.statusDisplayType || "details";
   selRpcApp.value = settings.ytmApp === "youtube" ? "youtube" : "ytmusic";
   chkListen.checked = Boolean(settings.listenAlong);
+  renderListenModeDetails(false);
   chkHostReactions.checked = settings.showHostReactions !== false;
   if (document.activeElement !== inpHostName) {
     inpHostName.value = settings.hostName || "";
@@ -890,9 +965,49 @@ chkRpcTimer.addEventListener("change", () => savePatch({ showSessionTimer: chkRp
 chkRpcPaused.addEventListener("change", () => savePatch({ showPaused: chkRpcPaused.checked }));
 chkRpcLyrics.addEventListener("change", () => savePatch({ showLyricsButton: chkRpcLyrics.checked }));
 chkRpcCleanTitles.addEventListener("change", () => savePatch({ cleanTitles: chkRpcCleanTitles.checked }));
+chkRpcSpeedBadge.addEventListener("change", () => savePatch({ showPlaybackRate: chkRpcSpeedBadge.checked }));
 selRpcSidebar.addEventListener("change", () => savePatch({ statusDisplayType: selRpcSidebar.value }));
 selRpcApp.addEventListener("change", () => savePatch({ ytmApp: selRpcApp.value }));
 chkListen.addEventListener("change", () => savePatch({ listenAlong: chkListen.checked }));
+selListenMode.addEventListener("change", () => {
+  const mode = selListenMode.value === "webrtc" ? "webrtc" : "youtube";
+  const curMax = Math.floor(Number(settings && settings.maxListeners)) || 100;
+  const capped = mode === "webrtc" ? Math.max(1, Math.min(10000, curMax)) : Math.max(1, Math.min(200, curMax));
+  savePatch({ listenAlongMode: mode, maxListeners: capped });
+});
+selRtcBitrate.addEventListener("change", () => {
+  const n = Number(selRtcBitrate.value);
+  const bitrate = n === 96 || n === 192 ? n : 128;
+  savePatch({ rtcBitrate: bitrate });
+});
+function saveMaxListeners() {
+  const mode = settings && settings.listenAlongMode === "webrtc" ? "webrtc" : "youtube";
+  const parsedRaw = window.popoverApi.parseSmartNumber(inpMaxListeners.value);
+  const parsed = parsedRaw !== null ? Math.floor(parsedRaw) : NaN;
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    if (lblMaxListenersStatus) {
+      lblMaxListenersStatus.className = "mode-status err";
+      lblMaxListenersStatus.textContent = "Enter a number of at least 1";
+    }
+    return;
+  }
+  const cap = mode === "webrtc" ? 10000 : 200;
+  const clamped = Math.min(cap, parsed);
+  const wasClamped = mode !== "webrtc" && parsed > 200;
+  inpMaxListeners.value = String(clamped);
+  savePatch({ maxListeners: clamped }).then(() => {
+    if (wasClamped) updateMaxListenersStatus(clamped, mode, true);
+  });
+  btnSaveMaxListeners.textContent = wasClamped ? "Capped" : "Saved";
+  setTimeout(() => { btnSaveMaxListeners.textContent = "Save"; }, 1300);
+}
+btnSaveMaxListeners.addEventListener("click", saveMaxListeners);
+inpMaxListeners.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    saveMaxListeners();
+  }
+});
 chkHostReactions.addEventListener("change", () => savePatch({ showHostReactions: chkHostReactions.checked }));
 function saveHostName() {
   savePatch({ hostName: inpHostName.value.trim().slice(0, 32) });

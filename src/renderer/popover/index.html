@@ -109,6 +109,17 @@
           </label>
         </div>
 
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Playback Speed Badge</div>
+            <div class="row-desc">Show speed tag (e.g. 1.25×) on Discord when not at 1×</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chk-rpc-speed-badge">
+            <span class="slider"></span>
+          </label>
+        </div>
+
         <div class="eq-top">
           <label class="small-label" for="sel-rpc-sidebar">Sidebar Display</label>
           <select id="sel-rpc-sidebar" class="select-input">
@@ -158,6 +169,42 @@
             <input id="tunnel-url" class="text-input" type="text" readonly>
             <button id="btn-copy-tunnel" class="btn btn-red">Copy</button>
           </div>
+        </div>
+
+        <div class="eq-top">
+          <label class="small-label" for="sel-listen-mode">Sync Mode</label>
+          <select id="sel-listen-mode" class="select-input">
+            <option value="youtube">YT Sync (0.05× + PLL · Recommended)</option>
+            <option value="webrtc">Live Audio (WebRTC P2P · Beta)</option>
+          </select>
+        </div>
+
+        <div id="listen-mode-info" class="mode-info-box">
+          <div class="mode-info-title">
+            <span class="mode-info-dot"></span>
+            <span id="listen-mode-title">YouTube Sync (0.05× + Smooth PLL)</span>
+          </div>
+          <div id="listen-mode-desc" class="mode-info-desc"></div>
+          <div id="listen-mode-note" class="mode-info-note"></div>
+        </div>
+
+        <div id="wrap-rtc-bitrate" class="eq-top hidden">
+          <label class="small-label" for="sel-rtc-bitrate">Audio Quality (Opus)</label>
+          <select id="sel-rtc-bitrate" class="select-input">
+            <option value="96">96 kbps (Low upload)</option>
+            <option value="128">128 kbps (Default)</option>
+            <option value="192">192 kbps (Hi-Fi Stereo)</option>
+          </select>
+        </div>
+
+        <div class="sleep-box">
+          <div class="row-title">Max Listeners</div>
+          <div id="lbl-max-listeners-desc" class="row-desc">Concurrent room limit (auto-capped at 200 on Cloudflare YT Sync)</div>
+          <div class="tunnel-row">
+            <input id="inp-max-listeners" class="text-input" type="text" inputmode="numeric" maxlength="5" placeholder="100">
+            <button id="btn-save-max-listeners" type="button" class="btn btn-ghost">Save</button>
+          </div>
+          <div id="lbl-max-listeners-status" class="mode-status">Allowing up to 100 listeners</div>
         </div>
 
         <div class="divider"></div>
