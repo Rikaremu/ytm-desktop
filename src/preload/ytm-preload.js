@@ -768,8 +768,11 @@ function sendUpdate(force = false) {
     lastSent && lastSent.type === "STATE" && state.videoId && state.videoId !== lastSent.videoId
   );
   if (force || shouldSendStateUpdate(lastSent, state, now)) {
-    if (vidChanged && webrtcHost.hasActivePeers()) {
-      webrtcHost.markTrackNeedsSwap();
+    if (vidChanged) {
+      hotCueOverride = null;
+      if (webrtcHost.hasActivePeers()) {
+        webrtcHost.markTrackNeedsSwap(true);
+      }
     }
     dispatchState(state);
   }
@@ -824,6 +827,12 @@ function hookVideo() {
         }
       }
     });
+    video.addEventListener("enterpictureinpicture", () => {
+      ipcRenderer.send(IPC.PIP_STATE, { active: true });
+    });
+    video.addEventListener("leavepictureinpicture", () => {
+      ipcRenderer.send(IPC.PIP_STATE, { active: false });
+    });
     video.addEventListener("emptied", () => {
       if (video !== getPrimaryVideo()) return;
       webrtcHost.onVideoEmptied();
@@ -858,6 +867,7 @@ const playlistTools = createPlaylistTools({
 });
 let abFastInterval = null;
 let sleepFadeTimer = null;
+let hotCueOverride = null; // { videoId, speed, preservesPitch }
 
 // A-B Section Loop (auto-clears when track changes)
 let abLoop = { a: null, b: null, active: false };
@@ -865,8 +875,10 @@ let abLoopTrackKey = "";
 
 function applyPlaybackSpeed(video = getPrimaryVideo()) {
   if (!video) return;
-  const targetRate = clampPlaybackRate(currentSettings.playbackRate);
-  const preserve = currentSettings.preservesPitch !== false;
+  const curVid = lastKnownVideoId || extractVideoIdFromUrl(window.location.href) || "";
+  const useCue = Boolean(hotCueOverride && hotCueOverride.videoId && hotCueOverride.videoId === curVid);
+  const targetRate = clampPlaybackRate(useCue ? hotCueOverride.speed : currentSettings.playbackRate);
+  const preserve = useCue ? hotCueOverride.preservesPitch !== false : currentSettings.preservesPitch !== false;
   // Never touch video playbackRate/preservesPitch when at defaults unless previously modified
   if (targetRate === 1 && preserve && !video.__ytmSpeedTouched) return;
   video.__ytmSpeedTouched = targetRate !== 1 || !preserve;
@@ -1077,6 +1089,7 @@ function restoreFadeVolume() {
 }
 
 function tickSmoothFade() {
+  if (sleepFadeTimer) return;
   const v = getPrimaryVideo();
   if (!v || !v.currentSrc || v.muted) return;
 
@@ -1132,7 +1145,12 @@ ipcRenderer.on(IPC.YTM_SETTINGS_CHANGED, (_ev, nextSettings) => {
   const prevFade = currentSettings.fadeTransitions;
   const prevExpVol = currentSettings.exponentialVolume;
   const prevSink = currentSettings.audioOutputDeviceId;
+  const prevRate = currentSettings.playbackRate;
+  const prevPitch = currentSettings.preservesPitch;
   currentSettings = nextSettings;
+  if (currentSettings.playbackRate !== prevRate || currentSettings.preservesPitch !== prevPitch) {
+    hotCueOverride = null;
+  }
   webrtcHost.setBitrate(currentSettings.rtcBitrate);
   pushConfigToMainWorld();
   if ((prevFade && !currentSettings.fadeTransitions) || (prevExpVol && !currentSettings.exponentialVolume)) {
@@ -1249,6 +1267,7 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
         setTimeout(() => {
           try {
             v.volume = origVol;
+            if (lastAppliedFadeVol !== null) lastAppliedFadeVol = origVol;
           } catch (_) {}
           sendUpdate(true);
         }, 120);
@@ -1258,17 +1277,17 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
     const v = getPrimaryVideo();
     if (v && typeof cmd.timeSec === "number" && Number.isFinite(cmd.timeSec)) {
       v.currentTime = Math.max(0, cmd.timeSec);
-      if (typeof cmd.speed === "number" && Number.isFinite(cmd.speed)) {
-        try {
-          v.playbackRate = clampPlaybackRate(cmd.speed);
-        } catch (_) {}
+      const curVid = lastKnownVideoId || extractVideoIdFromUrl(window.location.href) || "";
+      const cueSpeed = typeof cmd.speed === "number" && Number.isFinite(cmd.speed)
+        ? clampPlaybackRate(cmd.speed)
+        : clampPlaybackRate(currentSettings.playbackRate);
+      const cuePitch = typeof cmd.preservesPitch === "boolean"
+        ? cmd.preservesPitch
+        : currentSettings.preservesPitch !== false;
+      if (curVid) {
+        hotCueOverride = { videoId: curVid, speed: cueSpeed, preservesPitch: cuePitch };
       }
-      if (typeof cmd.preservesPitch === "boolean") {
-        try {
-          if ("preservesPitch" in v) v.preservesPitch = cmd.preservesPitch;
-          if ("webkitPreservesPitch" in v) v.webkitPreservesPitch = cmd.preservesPitch;
-        } catch (_) {}
-      }
+      applyPlaybackSpeed(v);
       if (v.paused) v.play().catch(() => {});
       showCornerToast(`Cue #${cmd.slot ?? ""} (${formatTimestampMs(cmd.timeSec)})`);
       setTimeout(() => sendUpdate(true), 120);
@@ -1285,6 +1304,8 @@ ipcRenderer.on(IPC.PLAYER_COMMAND, (_ev, cmd) => {
     );
     if (btn) btn.click();
     setTimeout(() => sendUpdate(true), 160);
+  } else if (cmd.type === "SHOW_TOAST" && typeof cmd.text === "string" && cmd.text.trim()) {
+    showCornerToast(cmd.text.trim().slice(0, 120));
   } else if (cmd.type === "FORCE_SYNC") {
     sendUpdate(true);
   }
@@ -1400,17 +1421,14 @@ function startObservers() {
           ev.preventDefault();
           ev.stopPropagation();
           v.currentTime = Math.max(0, cue.timeSec);
-          if (typeof cue.speed === "number" && Number.isFinite(cue.speed)) {
-            try {
-              v.playbackRate = clampPlaybackRate(cue.speed);
-            } catch (_) {}
-          }
-          if (typeof cue.preservesPitch === "boolean") {
-            try {
-              if ("preservesPitch" in v) v.preservesPitch = cue.preservesPitch;
-              if ("webkitPreservesPitch" in v) v.webkitPreservesPitch = cue.preservesPitch;
-            } catch (_) {}
-          }
+          const cueSpeed = typeof cue.speed === "number" && Number.isFinite(cue.speed)
+            ? clampPlaybackRate(cue.speed)
+            : clampPlaybackRate(currentSettings.playbackRate);
+          const cuePitch = typeof cue.preservesPitch === "boolean"
+            ? cue.preservesPitch
+            : currentSettings.preservesPitch !== false;
+          hotCueOverride = { videoId: vid, speed: cueSpeed, preservesPitch: cuePitch };
+          applyPlaybackSpeed(v);
           if (v.paused) v.play().catch(() => {});
           showCornerToast(`Cue #${slot} (${formatTimestampMs(cue.timeSec)})`);
         }
@@ -1459,7 +1477,7 @@ function startObservers() {
     hookVideo();
     attachAdObserver();
     if (webrtcHost.hasActivePeers() && !webrtcHost.isAdMuted()) {
-      webrtcHost.markTrackNeedsSwap();
+      webrtcHost.markTrackNeedsSwap(true);
     }
     setTimeout(() => sendUpdate(true), 400);
   });
@@ -1523,6 +1541,7 @@ if (document.readyState === "loading") {
 
 window.addEventListener("pagehide", () => {
   webrtcHost.closeAll();
+  ipcRenderer.send(IPC.PIP_STATE, { active: false });
   if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
   if (durTimer) { clearTimeout(durTimer); durTimer = null; }
   if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }

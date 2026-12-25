@@ -49,7 +49,15 @@ function parseDeepLinkUrl(rawUrl) {
   }
 
   if (action === "search") {
-    const q = (parsed.searchParams.get("q") || decodeURIComponent(pathSeg) || "").trim();
+    let decodedSeg = "";
+    if (pathSeg) {
+      try {
+        decodedSeg = decodeURIComponent(pathSeg);
+      } catch (_) {
+        return null;
+      }
+    }
+    const q = (parsed.searchParams.get("q") || decodedSeg || "").trim();
     if (!q) return null;
     return {
       mode: "ytm_search",

@@ -41,6 +41,7 @@ function createUpdateChecker({
   let installerPath = null; // kept private: the renderer never sees filesystem paths
   let readyVersion = null;
   let lastRelease = null;
+  let installScheduled = false;
 
   const state = {
     currentVersion: String(currentVersion || "1.0.0"),
@@ -277,6 +278,7 @@ function createUpdateChecker({
   // Quits the app first and launches the installer only after the process has exited, so the
   // installer never has to fight a running copy of the app for its files.
   function installAndQuit() {
+    if (installScheduled) return true;
     if (
       !state.ready ||
       !installerPath ||
@@ -287,6 +289,7 @@ function createUpdateChecker({
     ) {
       return false;
     }
+    installScheduled = true;
     const exe = installerPath;
     scheduleOnExit(() => {
       try {

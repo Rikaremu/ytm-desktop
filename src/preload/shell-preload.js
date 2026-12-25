@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("shellApi", {
   toggleMini: () => ipcRenderer.send(IPC.MINI_TOGGLE),
   togglePopover: () => ipcRenderer.send(IPC.POPOVER_TOGGLE),
   toggleLyrics: () => ipcRenderer.send(IPC.LYRICS_TOGGLE),
+  togglePip: () => ipcRenderer.send(IPC.PIP_TOGGLE),
   playerCommand: (cmd) => ipcRenderer.send(IPC.PLAYER_COMMAND, cmd),
   getBridgeStatus: () => ipcRenderer.invoke(IPC.BRIDGE_STATUS_GET),
   getSettings: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
@@ -34,6 +35,11 @@ contextBridge.exposeInMainWorld("shellApi", {
     const handler = (_ev, st) => cb(st);
     ipcRenderer.on(IPC.VOLUME_STATE, handler);
     return () => ipcRenderer.removeListener(IPC.VOLUME_STATE, handler);
+  },
+  onPipState: (cb) => {
+    const handler = (_ev, st) => cb(st);
+    ipcRenderer.on(IPC.PIP_STATE, handler);
+    return () => ipcRenderer.removeListener(IPC.PIP_STATE, handler);
   },
   onThemeAccentChanged: (cb) => {
     const handler = (_ev, st) => cb(st);

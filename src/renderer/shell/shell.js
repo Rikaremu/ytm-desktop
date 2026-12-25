@@ -32,6 +32,7 @@ const rpcLabel = document.getElementById("rpc-label");
 const btnUpdatePill = document.getElementById("btn-update-pill");
 const btnEmePill = document.getElementById("btn-eme-pill");
 const btnLyrics = document.getElementById("btn-lyrics");
+const btnPip = document.getElementById("btn-pip");
 const btnSettings = document.getElementById("btn-settings");
 const btnMax = document.getElementById("btn-max");
 const iconMax = document.getElementById("icon-max");
@@ -76,6 +77,7 @@ let bridgeStatus = {
 };
 let settings = { rpcEnabled: true, listenAlong: false, miniPlayerLyrics: true };
 let miniModeActive = false;
+let lyricsDrawerOpen = false;
 let miniSyncedLines = [];
 let miniLyricsKey = "";
 let miniLyricsState = "idle"; // idle | loading | synced | plain | instrumental | none
@@ -191,6 +193,7 @@ function renderPlayback() {
 function renderMiniLyricLine() {
   const showStrip = Boolean(miniModeActive && settings && settings.miniPlayerLyrics);
   miniLyric.classList.toggle("hidden", !showStrip);
+  miniLyric.classList.remove("clickable");
   if (!showStrip) return;
   if (!latestState || !latestState.title) {
     miniLyric.textContent = "♪ Scroll anywhere to adjust volume";
@@ -213,7 +216,6 @@ function renderMiniLyricLine() {
     miniLyric.classList.add("clickable");
     return;
   }
-  miniLyric.classList.remove("clickable");
   if (!miniSyncedLines || miniSyncedLines.length === 0) {
     miniLyric.textContent = "♪ No synced lyrics for this track";
     return;
@@ -255,6 +257,7 @@ async function maybeFetchMiniLyrics() {
   renderMiniLyricLine();
   try {
     const res = await window.shellApi.getLyrics({
+      videoId: latestState.videoId,
       title: latestState.title,
       artist: latestState.artist,
       duration: latestState.duration,
@@ -355,6 +358,7 @@ btnUpdatePill.addEventListener("click", () => {
 });
 btnEmePill.addEventListener("click", () => window.shellApi.disableEqAndReload());
 btnLyrics.addEventListener("click", () => window.shellApi.toggleLyrics());
+btnPip.addEventListener("click", () => window.shellApi.togglePip());
 btnSettings.addEventListener("click", () => window.shellApi.togglePopover());
 document.getElementById("btn-mini").addEventListener("click", () => window.shellApi.toggleMini());
 document.getElementById("btn-min").addEventListener("click", () => window.shellApi.windowAction("minimize"));
@@ -430,8 +434,11 @@ if (miniArtWrap) {
 
 miniLyric.addEventListener("click", () => {
   if (miniLyricsState !== "plain") return;
+  const needOpenLyrics = !lyricsDrawerOpen;
   window.shellApi.toggleMini();
-  setTimeout(() => window.shellApi.toggleLyrics(), 120);
+  if (needOpenLyrics) {
+    setTimeout(() => window.shellApi.toggleLyrics(), 120);
+  }
 });
 
 miniPlayer.addEventListener("wheel", (ev) => {
@@ -476,6 +483,7 @@ window.shellApi.onState((state) => {
 
 window.shellApi.onModeChange(({ miniMode, popoverOpen, lyricsOpen, maximized }) => {
   miniModeActive = Boolean(miniMode);
+  lyricsDrawerOpen = Boolean(lyricsOpen);
   if (miniMode) {
     titlebar.classList.add("hidden");
     miniPlayer.classList.remove("hidden");
@@ -559,6 +567,10 @@ function renderYtSwitch(st) {
 
 window.shellApi.onEmeStatus((s) => {
   btnEmePill.classList.toggle("hidden", !Boolean(s && s.active));
+});
+
+window.shellApi.onPipState((s) => {
+  btnPip.classList.toggle("active", Boolean(s && s.active));
 });
 
 window.shellApi.onUpdateStatus(renderUpdatePill);

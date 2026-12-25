@@ -1057,7 +1057,15 @@ function buildMainWorldScript(nonce, initialAdblock = true) {
 
     // Skip Dead Silence (runs only when audioFxConfig.skipSilence is enabled and graph is attached)
     setInterval(() => {
-      if (!audioFxConfig || !audioFxConfig.skipSilence || !analyserNode || !attachedVideo) {
+      if (
+        !audioFxConfig ||
+        !audioFxConfig.skipSilence ||
+        !analyserNode ||
+        !attachedVideo ||
+        emeFlagged ||
+        sawEncrypted ||
+        attachedVideo.mediaKeys
+      ) {
         silenceSinceMs = 0;
         return;
       }

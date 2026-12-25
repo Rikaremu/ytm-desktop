@@ -74,7 +74,7 @@ function createAdblocker({
       if (
         isGoogleAuthUrl(details.url) ||
         isGoogleAuthUrl(details.referrer) ||
-        (details.webContents && isGoogleAuthUrl(details.webContents.getURL()))
+        (details.webContents && !details.webContents.isDestroyed() && isGoogleAuthUrl(details.webContents.getURL()))
       ) {
         callback({});
         return;

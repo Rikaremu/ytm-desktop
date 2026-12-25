@@ -140,6 +140,7 @@ function createWindowManager({
   let adCssKey = null;
   let uiTweaksCssKey = null;
   let latestDynamicPalette = null;
+  let styleApplyQueue = Promise.resolve();
 
   function captureNormalBounds() {
     if (!mainWindow || mainWindow.isDestroyed() || miniMode) return null;
@@ -378,67 +379,71 @@ function createWindowManager({
     if (typeof onMiniChange === "function") onMiniChange(miniMode);
   }
 
-  async function applyStyles(settings, dynamicPalette = undefined) {
-    if (dynamicPalette !== undefined) {
-      latestDynamicPalette = dynamicPalette;
-    }
-    const isDynamic = settings && settings.theme === "dynamic";
-    const accentPayload =
-      isDynamic && latestDynamicPalette
-        ? { accent: latestDynamicPalette.accent, bg: latestDynamicPalette.bg }
-        : { accent: null, bg: null };
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
-    }
-    if (lyricsView && !lyricsView.webContents.isDestroyed()) {
-      lyricsView.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
-    }
-
-    if (!ytmView || ytmView.webContents.isDestroyed()) return;
-    const wc = ytmView.webContents;
-    const url = wc.getURL() || "";
-    if (!url.startsWith("https://music.youtube.com")) return;
-
-    try {
-      if (themeCssKey) {
-        await wc.removeInsertedCSS(themeCssKey).catch(() => {});
-        themeCssKey = null;
+  function applyStyles(settings, dynamicPalette = undefined) {
+    const run = async () => {
+      if (dynamicPalette !== undefined) {
+        latestDynamicPalette = dynamicPalette;
       }
-      if (isDynamic) {
-        const dynCss = buildDynamicThemeCss(latestDynamicPalette);
-        if (dynCss) themeCssKey = await wc.insertCSS(dynCss);
-      } else {
-        const preset = THEME_PRESETS[settings.theme] || THEME_PRESETS.default;
-        if (preset && preset.css) {
-          themeCssKey = await wc.insertCSS(preset.css);
+      const isDynamic = settings && settings.theme === "dynamic";
+      const accentPayload =
+        isDynamic && latestDynamicPalette
+          ? { accent: latestDynamicPalette.accent, bg: latestDynamicPalette.bg }
+          : { accent: null, bg: null };
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
+      }
+      if (lyricsView && !lyricsView.webContents.isDestroyed()) {
+        lyricsView.webContents.send(IPC.THEME_ACCENT_CHANGED, accentPayload);
+      }
+
+      if (!ytmView || ytmView.webContents.isDestroyed()) return;
+      const wc = ytmView.webContents;
+      const url = wc.getURL() || "";
+      if (!url.startsWith("https://music.youtube.com")) return;
+
+      try {
+        if (themeCssKey) {
+          await wc.removeInsertedCSS(themeCssKey).catch(() => {});
+          themeCssKey = null;
         }
-      }
+        if (isDynamic) {
+          const dynCss = buildDynamicThemeCss(latestDynamicPalette);
+          if (dynCss) themeCssKey = await wc.insertCSS(dynCss);
+        } else {
+          const preset = THEME_PRESETS[settings.theme] || THEME_PRESETS.default;
+          if (preset && preset.css) {
+            themeCssKey = await wc.insertCSS(preset.css);
+          }
+        }
 
-      if (customCssKey) {
-        await wc.removeInsertedCSS(customCssKey).catch(() => {});
-        customCssKey = null;
-      }
-      if (settings.customCss && settings.customCss.trim()) {
-        customCssKey = await wc.insertCSS(settings.customCss);
-      }
+        if (customCssKey) {
+          await wc.removeInsertedCSS(customCssKey).catch(() => {});
+          customCssKey = null;
+        }
+        if (settings.customCss && settings.customCss.trim()) {
+          customCssKey = await wc.insertCSS(settings.customCss);
+        }
 
-      if (adCssKey) {
-        await wc.removeInsertedCSS(adCssKey).catch(() => {});
-        adCssKey = null;
-      }
-      if (settings.adblock) {
-        adCssKey = await wc.insertCSS(AD_COSMETIC_CSS);
-      }
+        if (adCssKey) {
+          await wc.removeInsertedCSS(adCssKey).catch(() => {});
+          adCssKey = null;
+        }
+        if (settings.adblock) {
+          adCssKey = await wc.insertCSS(AD_COSMETIC_CSS);
+        }
 
-      if (uiTweaksCssKey) {
-        await wc.removeInsertedCSS(uiTweaksCssKey).catch(() => {});
-        uiTweaksCssKey = null;
-      }
-      const tweaksCss = buildUiTweaksCss(settings.uiTweaks, latestDynamicPalette);
-      if (tweaksCss) {
-        uiTweaksCssKey = await wc.insertCSS(tweaksCss);
-      }
-    } catch (_) {}
+        if (uiTweaksCssKey) {
+          await wc.removeInsertedCSS(uiTweaksCssKey).catch(() => {});
+          uiTweaksCssKey = null;
+        }
+        const tweaksCss = buildUiTweaksCss(settings.uiTweaks, latestDynamicPalette);
+        if (tweaksCss) {
+          uiTweaksCssKey = await wc.insertCSS(tweaksCss);
+        }
+      } catch (_) {}
+    };
+    styleApplyQueue = styleApplyQueue.then(run, run);
+    return styleApplyQueue;
   }
 
   function create() {
@@ -686,6 +691,48 @@ function createWindowManager({
     }
   }
 
+  // Native Chromium Picture-in-Picture via userGesture=true so titlebar clicks satisfy
+  // Chromium's transient user-activation requirement inside the separate YTM WebContentsView.
+  async function togglePictureInPicture() {
+    if (!ytmView || ytmView.webContents.isDestroyed()) return { ok: false, reason: "no-view" };
+    const script = `(async () => {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        return { ok: true, active: false };
+      }
+      const preferred = document.querySelectorAll("#movie_player video, ytmusic-player video, video.html5-main-video");
+      let v = null;
+      for (const el of preferred) { if (!el.paused && el.readyState > 0) { v = el; break; } }
+      if (!v) for (const el of preferred) { if (el.currentSrc || el.readyState > 0) { v = el; break; } }
+      if (!v) v = document.querySelector("video");
+      if (!v || !v.currentSrc) return { ok: false, reason: "no-media" };
+      if (!v.videoWidth || !v.videoHeight) return { ok: false, reason: "audio-only" };
+      try { v.disablePictureInPicture = false; } catch (_) {}
+      await v.requestPictureInPicture();
+      return { ok: true, active: true };
+    })()`;
+    try {
+      const res = await ytmView.webContents.executeJavaScript(script, true);
+      if (res && res.ok && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC.PIP_STATE, { active: Boolean(res.active) });
+      }
+      if (res && !res.ok) {
+        const text =
+          res.reason === "audio-only"
+            ? "No video stream — switch track to Video mode for PiP"
+            : "Play a video first to use Picture-in-Picture";
+        sendToYtm(IPC.PLAYER_COMMAND, { type: "SHOW_TOAST", text });
+      }
+      return res || { ok: false };
+    } catch (_) {
+      sendToYtm(IPC.PLAYER_COMMAND, {
+        type: "SHOW_TOAST",
+        text: "Picture-in-Picture unavailable for this track",
+      });
+      return { ok: false, reason: "error" };
+    }
+  }
+
   return {
     create,
     loadYtm,
@@ -694,6 +741,7 @@ function createWindowManager({
     showAndFocus,
     toggleMiniMode,
     toggleFullscreen,
+    togglePictureInPicture,
     syncMiniSize,
     togglePopover,
     toggleLyrics,

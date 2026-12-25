@@ -64,6 +64,8 @@ function createWebRtcHost({
   let rtcRefreshPendingForce = false;
   let rtcNeedsTrackSwap = false;
   let rtcSilenceTimer = null;
+  let rtcSilenceInnerTimer = null;
+  let watchdogGen = 0;
   let rtcAdMuted = false;
   let rtcAdUnmuteTimer = null;
 
@@ -110,9 +112,14 @@ function createWebRtcHost({
     for (const id of rtcRefreshTimers) clearTimeout(id);
     rtcRefreshTimers = [];
     rtcRefreshPendingForce = false;
+    watchdogGen += 1;
     if (rtcSilenceTimer) {
       clearTimeout(rtcSilenceTimer);
       rtcSilenceTimer = null;
+    }
+    if (rtcSilenceInnerTimer) {
+      clearTimeout(rtcSilenceInnerTimer);
+      rtcSilenceInnerTimer = null;
     }
   }
 
@@ -165,14 +172,20 @@ function createWebRtcHost({
   }
 
   function scheduleSilenceWatchdog(attemptNum = 0) {
+    watchdogGen += 1;
+    const myGen = watchdogGen;
     if (rtcSilenceTimer) {
       clearTimeout(rtcSilenceTimer);
       rtcSilenceTimer = null;
     }
+    if (rtcSilenceInnerTimer) {
+      clearTimeout(rtcSilenceInnerTimer);
+      rtcSilenceInnerTimer = null;
+    }
     if (rtcHostPcs.size === 0 || rtcAdMuted || attemptNum >= 2) return;
     rtcSilenceTimer = setTimeout(() => {
       rtcSilenceTimer = null;
-      if (rtcHostPcs.size === 0 || rtcAdMuted) return;
+      if (myGen !== watchdogGen || rtcHostPcs.size === 0 || rtcAdMuted) return;
       const video = typeof getPrimaryVideo === "function" ? getPrimaryVideo() : null;
       if (!video || video.paused || video.muted || video.volume <= 0.01 || (video.currentTime || 0) < 1.5) {
         return;
@@ -208,12 +221,14 @@ function createWebRtcHost({
           .catch(() => null);
 
       readStats().then((s1) => {
-        if (!s1 || s1.energy === null || rtcHostPcs.size === 0 || rtcAdMuted) return;
-        setTimeout(() => {
+        if (myGen !== watchdogGen || !s1 || s1.energy === null || rtcHostPcs.size === 0 || rtcAdMuted) return;
+        rtcSilenceInnerTimer = setTimeout(() => {
+          rtcSilenceInnerTimer = null;
+          if (myGen !== watchdogGen || rtcHostPcs.size === 0 || rtcAdMuted) return;
           const v2 = typeof getPrimaryVideo === "function" ? getPrimaryVideo() : null;
-          if (!v2 || v2.paused || v2.muted || v2.volume <= 0.01 || rtcHostPcs.size === 0 || rtcAdMuted) return;
+          if (!v2 || v2.paused || v2.muted || v2.volume <= 0.01) return;
           readStats().then((s2) => {
-            if (!s2 || s2.energy === null) return;
+            if (myGen !== watchdogGen || !s2 || s2.energy === null || rtcHostPcs.size === 0 || rtcAdMuted) return;
             const dEnergy = s2.energy - s1.energy;
             const dBytes = s1.bytes !== null && s2.bytes !== null ? s2.bytes - s1.bytes : 0;
             if (dEnergy < 0.000001 && (s1.bytes === null || dBytes < 1500)) {
@@ -315,15 +330,15 @@ function createWebRtcHost({
           if (rtcCapturedStream === audioOnly && rtcHostPcs.size > 0) {
             const pv = typeof getPrimaryVideo === "function" ? getPrimaryVideo() : null;
             if (pv && !pv.paused && pv.readyState >= 2) {
-              markTrackNeedsSwap();
+              markTrackNeedsSwap(true);
             }
           }
         });
       }
       if (typeof raw.addEventListener === "function") {
         raw.addEventListener("addtrack", (ev) => {
-          if (ev && ev.track && ev.track.kind === "audio" && rtcHostPcs.size > 0) {
-            markTrackNeedsSwap();
+          if (rtcCapturedStream === audioOnly && ev && ev.track && ev.track.kind === "audio" && rtcHostPcs.size > 0) {
+            markTrackNeedsSwap(true);
           }
         });
       }
@@ -405,6 +420,7 @@ function createWebRtcHost({
     }
     applyHostSenderBitrate(pc);
     pc.onicecandidate = (ev) => {
+      if (rtcHostPcs.get(peerId) !== pc) return;
       if (ev && ev.candidate && typeof sendToBridge === "function") {
         const cand = ev.candidate.toJSON
           ? ev.candidate.toJSON()
@@ -430,8 +446,12 @@ function createWebRtcHost({
       }
     };
     Promise.resolve(pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false }))
-      .then((offer) => Promise.resolve(pc.setLocalDescription(offer)).then(() => offer))
       .then((offer) => {
+        if (rtcHostPcs.get(peerId) !== pc) return null;
+        return Promise.resolve(pc.setLocalDescription(offer)).then(() => offer);
+      })
+      .then((offer) => {
+        if (!offer || rtcHostPcs.get(peerId) !== pc) return;
         const wireSdp = enableHiFiOpus(offer.sdp, rtcBitrateKbps * 1000);
         if (typeof sendToBridge === "function") {
           sendToBridge({

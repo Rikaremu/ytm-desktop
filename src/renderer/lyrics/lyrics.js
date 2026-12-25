@@ -7,6 +7,7 @@ const lyricsBody = document.getElementById("lyrics-body");
 const lyricsEmpty = document.getElementById("lyrics-empty");
 const lyricsLinesEl = document.getElementById("lyrics-lines");
 const lyricsPlainEl = document.getElementById("lyrics-plain");
+const ftrSource = document.getElementById("ftr-source");
 const ftrHint = document.getElementById("ftr-hint");
 const offsetControls = document.getElementById("offset-controls");
 const btnOffsetMinus = document.getElementById("btn-offset-minus");
@@ -107,6 +108,19 @@ function liveCurrentTime() {
   return window.lyricsApi.getLiveTime(performance.now());
 }
 
+function setFooterSource(source, credit) {
+  if (!ftrSource) return;
+  const cleanCredit = typeof credit === "string" ? credit.replace(/\s+/g, " ").trim() : "";
+  if (source === "YouTube Music") {
+    ftrSource.textContent = cleanCredit ? `YTM · ${cleanCredit}` : "YouTube Music";
+  } else if (source === "LRCLIB") {
+    ftrSource.textContent = "Powered by LRCLIB";
+  } else {
+    ftrSource.textContent = "LRCLIB + YTM";
+  }
+  ftrSource.title = ftrSource.textContent;
+}
+
 function showMessage(msg) {
   syncedLines = [];
   plainLyricsText = "";
@@ -121,6 +135,7 @@ function showMessage(msg) {
   lyricsEmpty.textContent = msg;
   lyricsEmpty.classList.remove("hidden");
   ftrHint.textContent = "";
+  setFooterSource("");
   syncTickLifecycle();
 }
 
@@ -247,9 +262,10 @@ async function loadLyricsForTrack(state) {
     return;
   }
 
-  showMessage("Searching LRCLIB for lyrics…");
+  showMessage("Searching for lyrics…");
   const res = await window.lyricsApi
     .getLyrics({
+      videoId: state.videoId,
       title: state.title,
       artist: state.artist,
       duration: state.duration,
@@ -258,20 +274,23 @@ async function loadLyricsForTrack(state) {
 
   if (currentTrackKey !== key) return;
   if (!res || !res.found) {
-    showMessage("No lyrics found for this track on LRCLIB.");
+    showMessage("No lyrics found for this track.");
     return;
   }
   if (res.instrumental) {
     showMessage("Instrumental track — no lyrics.");
+    setFooterSource(res.source, res.credit);
     return;
   }
   if (res.synced && Array.isArray(res.lines) && res.lines.length > 0) {
     loadedSynced = true;
     renderSyncedLines(res.lines);
+    setFooterSource(res.source, res.credit);
   } else if (res.plain) {
     renderPlainLyrics(res.plain);
+    setFooterSource(res.source, res.credit);
   } else {
-    showMessage("No lyrics found for this track on LRCLIB.");
+    showMessage("No lyrics found for this track.");
   }
 }
 
@@ -289,14 +308,19 @@ window.lyricsApi.onState((state) => {
     return;
   }
   window.lyricsApi.syncProgress(state, performance.now(), Date.now());
-  loadLyricsForTrack(state);
-  if (drawerVisible) tickHighlight(false);
+  if (drawerVisible) {
+    loadLyricsForTrack(state);
+    tickHighlight(false);
+  }
   syncTickLifecycle();
 });
 
 window.lyricsApi.onModeChange(({ lyricsOpen }) => {
   drawerVisible = Boolean(lyricsOpen);
-  if (drawerVisible) tickHighlight(true);
+  if (drawerVisible) {
+    if (latestState && latestState.title) loadLyricsForTrack(latestState);
+    tickHighlight(true);
+  }
   syncTickLifecycle();
 });
 

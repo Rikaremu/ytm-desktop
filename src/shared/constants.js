@@ -39,6 +39,8 @@ const IPC = Object.freeze({
   UPDATE_INSTALL: "ytm:update-install",
   LYRICS_TOGGLE: "ytm:lyrics-toggle",
   LYRICS_GET: "ytm:lyrics-get",
+  PIP_TOGGLE: "ytm:pip-toggle",
+  PIP_STATE: "ytm:pip-state",
   SLEEP_TIMER_SET: "ytm:sleep-timer-set",
   SLEEP_TIMER_GET: "ytm:sleep-timer-get",
   SLEEP_TIMER_STATUS: "ytm:sleep-timer-status",

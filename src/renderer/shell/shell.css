@@ -331,6 +331,7 @@ html, body {
 
 .mini-lyric.clickable {
   cursor: pointer;
+  -webkit-app-region: no-drag;
 }
 
 .mini-lyric.clickable:hover {
@@ -363,6 +364,7 @@ html, body {
   flex-shrink: 0;
   position: relative;
   border: 1px solid #252525;
+  -webkit-app-region: no-drag;
 }
 
 .mini-art {

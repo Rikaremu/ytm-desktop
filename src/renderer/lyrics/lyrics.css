@@ -239,6 +239,18 @@ html, body {
   color: #606068;
 }
 
+#ftr-source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ftr-hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .offset-controls {
   display: inline-flex;
   align-items: center;

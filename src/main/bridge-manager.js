@@ -330,7 +330,7 @@ function createBridgeManager({
       stopTunnelPoll();
       return;
     }
-    if (!runDnsCheck || !isQuickTunnelUrl(cleanUrl)) {
+    if (!status.master || !runDnsCheck || !isQuickTunnelUrl(cleanUrl)) {
       stopTunnelWarm();
       revealTunnelUrl(cleanUrl);
       return;

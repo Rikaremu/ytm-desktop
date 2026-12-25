@@ -19,6 +19,14 @@ const {
   createWebRtcHost,
 } = require("../src/preload/ytm-webrtc-host");
 const { createBridgeManager } = require("../src/main/bridge-manager");
+const {
+  extractYtmLyricsBrowseId,
+  extractYtmLyricsFromBrowse,
+} = require("../src/shared/lyrics-core");
+const { createLyricsClient } = require("../src/main/lyrics");
+const { IPC } = require("../src/shared/constants");
+const { parseDeepLinkUrl } = require("../src/shared/deep-link-core");
+const { createUpdateChecker } = require("../src/main/updater");
 
 async function waitFor(predicate, timeoutMs = 2500) {
   const deadline = Date.now() + timeoutMs;
@@ -455,4 +463,311 @@ test("v1.4.1 Social UI controls exist without inline styles and WebRTC preload a
     "utf8"
   );
   assert.doesNotMatch(rtcPreload, /\.innerHTML\s*=/, "ytm-webrtc-host.js must not assign innerHTML");
+});
+
+test("YTM built-in lyrics fallback parses browseId, plain shelf, and timed lyrics when LRCLIB misses", async () => {
+  const sampleNext = {
+    contents: {
+      singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: {
+          watchNextTabbedResultsRenderer: {
+            tabs: [
+              { tabRenderer: { title: "Up next", endpoint: { browseEndpoint: { browseId: "FEqueue" } } } },
+              { tabRenderer: { title: "Lyrics", endpoint: { browseEndpoint: { browseId: "MPLYt_abc123XYZ" } } } },
+            ],
+          },
+        },
+      },
+    },
+  };
+  assert.equal(extractYtmLyricsBrowseId(sampleNext), "MPLYt_abc123XYZ");
+
+  // Unselectable lyrics tab returns null
+  const disabledNext = {
+    contents: {
+      singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: {
+          watchNextTabbedResultsRenderer: {
+            tabs: [
+              {
+                tabRenderer: {
+                  title: "Lyrics",
+                  unselectable: true,
+                  endpoint: { browseEndpoint: { browseId: "MPLYt_abc123XYZ" } },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+  assert.equal(extractYtmLyricsBrowseId(disabledNext), null);
+
+  // Plain musicDescriptionShelfRenderer
+  const sampleBrowsePlain = {
+    contents: {
+      sectionListRenderer: {
+        contents: [
+          {
+            musicDescriptionShelfRenderer: {
+              description: { runs: [{ text: "Line one\r\nLine two\r\n" }] },
+              footer: { runs: [{ text: "Source: Musixmatch" }] },
+            },
+          },
+        ],
+      },
+    },
+  };
+  const plainParsed = extractYtmLyricsFromBrowse(sampleBrowsePlain);
+  assert.equal(plainParsed.found, true);
+  assert.equal(plainParsed.synced, false);
+  assert.equal(plainParsed.plain, "Line one\nLine two");
+  assert.equal(plainParsed.source, "YouTube Music");
+  assert.equal(plainParsed.credit, "Source: Musixmatch");
+
+  // Timed lyrics renderer if YTM returns timestamps
+  const sampleBrowseTimed = {
+    contents: {
+      sectionListRenderer: {
+        contents: [
+          {
+            timedLyricsRenderer: {
+              timedLyricsContent: [
+                { lyricLine: "Second", cueRange: { startTimeMilliseconds: "5500" } },
+                { lyricLine: "First", cueRange: { startTimeMilliseconds: "1200" } },
+              ],
+              footer: { runs: [{ text: "Source: LyricFind" }] },
+            },
+          },
+        ],
+      },
+    },
+  };
+  const timedParsed = extractYtmLyricsFromBrowse(sampleBrowseTimed);
+  assert.equal(timedParsed.found, true);
+  assert.equal(timedParsed.synced, true);
+  assert.deepEqual(timedParsed.lines, [
+    { timeSec: 1.2, text: "First" },
+    { timeSec: 5.5, text: "Second" },
+  ]);
+
+  // End-to-end client: LRCLIB 404 -> falls back cleanly to YTM built-in lyrics and caches it
+  const calls = [];
+  const client = createLyricsClient({
+    appVersion: "1.4.1",
+    fetchFn: async (url) => {
+      calls.push(url);
+      if (url.includes("lrclib.net")) {
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+      if (url.includes("/youtubei/v1/next")) {
+        return { ok: true, status: 200, json: async () => sampleNext };
+      }
+      if (url.includes("/youtubei/v1/browse")) {
+        return { ok: true, status: 200, json: async () => sampleBrowsePlain };
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    },
+  });
+
+  const hit = await client.getLyrics({
+    videoId: "dQw4w9WgXcQ",
+    title: "Niche Vocaloid Track",
+    artist: "Producer",
+    duration: 210,
+  });
+  assert.equal(hit.found, true);
+  assert.equal(hit.source, "YouTube Music");
+  assert.equal(hit.plain, "Line one\nLine two");
+  assert.equal(calls.length, 4); // lrclib /get + /search + ytm /next + /browse
+
+  // Second call hits cache with zero extra fetches
+  const cached = await client.getLyrics({
+    videoId: "dQw4w9WgXcQ",
+    title: "Niche Vocaloid Track",
+    artist: "Producer",
+    duration: 210,
+  });
+  assert.equal(cached.plain, "Line one\nLine two");
+  assert.equal(calls.length, 4);
+});
+
+test("Picture-in-Picture wiring exists in constants, shell UI, preload, and window-manager with userGesture=true", () => {
+  assert.equal(IPC.PIP_TOGGLE, "ytm:pip-toggle");
+  assert.equal(IPC.PIP_STATE, "ytm:pip-state");
+
+  const shellHtml = fs.readFileSync(
+    path.join(__dirname, "..", "src", "renderer", "shell", "index.html"),
+    "utf8"
+  );
+  assert.ok(shellHtml.includes('id="btn-pip"'), "Missing #btn-pip button in shell/index.html");
+  assert.doesNotMatch(shellHtml, /\sstyle\s*=/i, "shell/index.html must not contain inline style attributes");
+
+  const wmSrc = fs.readFileSync(
+    path.join(__dirname, "..", "src", "main", "window-manager.js"),
+    "utf8"
+  );
+  assert.match(wmSrc, /executeJavaScript\(script,\s*true\)/, "PiP must pass userGesture=true to executeJavaScript");
+  assert.match(wmSrc, /requestPictureInPicture\(\)/);
+  assert.match(wmSrc, /exitPictureInPicture\(\)/);
+});
+
+test("v1.4.1 bug-sweep regressions: Slave quick tunnel never hangs in warming, transient lyrics errors are not cached, malformed deep link & updater double-click are safe", async () => {
+  // 1. Malformed percent-encoding in ytmd://search/%ZZ returns null without throwing URIError
+  assert.equal(parseDeepLinkUrl("ytmd://search/%ZZ"), null);
+
+  // 2. extractYtmLyricsFromBrowse skips null/empty startTimeMilliseconds instead of coercing to 0
+  const malformedTimed = extractYtmLyricsFromBrowse({
+    contents: {
+      sectionListRenderer: {
+        contents: [
+          {
+            timedLyricsRenderer: {
+              timedLyricsContent: [
+                { lyricLine: "Missing ts", cueRange: { startTimeMilliseconds: null } },
+                { lyricLine: "Empty ts", cueRange: { startTimeMilliseconds: "" } },
+                { lyricLine: "Valid ts", cueRange: { startTimeMilliseconds: "4200" } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(malformedTimed.lines, [{ timeSec: 4.2, text: "Valid ts" }]);
+
+  // 3. Transient 503 lyrics error is NOT permanently cached; retry succeeds
+  let attempt = 0;
+  const lyricsClient = createLyricsClient({
+    appVersion: "1.4.1",
+    fetchFn: async (url) => {
+      if (url.includes("lrclib.net")) {
+        if (attempt === 0) return { ok: false, status: 503, json: async () => ({}) };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ plainLyrics: "Recovered lyrics" }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    },
+  });
+  const first = await lyricsClient.getLyrics({ title: "Transient Track", artist: "A", duration: 120 });
+  assert.equal(first.found, false);
+  attempt = 1;
+  const second = await lyricsClient.getLyrics({ title: "Transient Track", artist: "A", duration: 120 });
+  assert.equal(second.found, true);
+  assert.equal(second.plain, "Recovered lyrics");
+
+  // 4. Slave receiving Master's *.trycloudflare.com Quick Tunnel reveals immediately without hanging in warming
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-slave-quick-"));
+  const src = path.join(root, "src");
+  const stage = path.join(root, "stage");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "ytm_bridge.exe"), "placeholder");
+  fs.writeFileSync(path.join(src, "config.json"), '{"client_id":"123"}');
+  const mockScript = path.join(root, "mock-slave-quick.js");
+  fs.writeFileSync(
+    mockScript,
+    `
+    const body = Buffer.from(JSON.stringify({
+      type: "READY",
+      version: "1.5.1",
+      master: false,
+      discordConnected: true,
+      tunnelStatus: "ready",
+      tunnelUrl: "https://quick-room-test.trycloudflare.com",
+    }), "utf8");
+    const hdr = Buffer.alloc(4);
+    hdr.writeUInt32LE(body.length, 0);
+    process.stdout.write(Buffer.concat([hdr, body]));
+    process.stdin.on("data", () => {});
+    process.stdin.on("end", () => process.exit(0));
+    `,
+    "utf8"
+  );
+  const mgr = createBridgeManager({
+    sourceDir: src,
+    stageDir: stage,
+    watchdogIntervalMs: 0,
+    dnsCheckFn: async () => false, // would stall warming if Slave tried to warm it
+    spawnFn: (_exe, _args, opts) => spawn(process.execPath, [mockScript], opts),
+  });
+  try {
+    mgr.syncSettings({ rpcEnabled: true, listenAlong: false });
+    mgr.start();
+    await waitFor(() => mgr.getStatus().connected);
+    assert.equal(mgr.getStatus().master, false);
+    assert.equal(mgr.getStatus().tunnelStatus, "ready");
+    assert.equal(mgr.getStatus().tunnelUrl, "https://quick-room-test.trycloudflare.com");
+  } finally {
+    await mgr.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+
+  // 5. Updater installAndQuit ignores duplicate clicks
+  const updDir = fs.mkdtempSync(path.join(os.tmpdir(), "ytm-upd-dedupe-"));
+  const fakePayload = Buffer.from("installer-bytes");
+  const sha = require("node:crypto").createHash("sha256").update(fakePayload).digest("hex");
+  let exitHooks = 0;
+  let quitCalls = 0;
+  const checker = createUpdateChecker({
+    currentVersion: "1.4.0",
+    downloadDir: updDir,
+    spawnFn: () => ({ unref() {} }),
+    scheduleOnExit: () => { exitHooks += 1; },
+    quitApp: () => { quitCalls += 1; },
+    fetchFn: async (url) => {
+      if (url.includes("api.github.com")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: "v1.4.1",
+            html_url: "https://github.com/Rikaremu/ytm-desktop/releases/tag/v1.4.1",
+            assets: [
+              {
+                name: "YTM.Desktop.by.Rika.Setup.1.4.1.exe",
+                browser_download_url: "https://github.com/Rikaremu/ytm-desktop/releases/download/v1.4.1/YTM.Desktop.by.Rika.Setup.1.4.1.exe",
+                digest: `sha256:${sha}`,
+                size: fakePayload.length,
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => String(fakePayload.length) },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(fakePayload);
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+  try {
+    await checker.checkNow();
+    await checker.waitForDownload();
+    assert.equal(checker.installAndQuit(), true);
+    assert.equal(checker.installAndQuit(), true);
+    assert.equal(exitHooks, 1);
+    assert.equal(quitCalls, 1);
+  } finally {
+    checker.stop();
+    fs.rmSync(updDir, { recursive: true, force: true });
+  }
+
+  // 6. Static checks: hidden Lyrics drawer stays on-demand, Mini-Player no-drag works, Skip Dead Silence guards EME
+  const lyricsJs = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "lyrics", "lyrics.js"), "utf8");
+  assert.match(lyricsJs, /if\s*\(drawerVisible\)\s*\{\s*loadLyricsForTrack\(state\);/);
+  const shellCss = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "shell", "shell.css"), "utf8");
+  assert.match(shellCss, /\.mini-lyric\.clickable\s*\{[^}]*-webkit-app-region:\s*no-drag;/s);
+  assert.match(shellCss, /\.mini-art-wrap\s*\{[^}]*-webkit-app-region:\s*no-drag;/s);
+  const mwSrc = fs.readFileSync(path.join(__dirname, "..", "src", "preload", "ytm-main-world.js"), "utf8");
+  assert.match(mwSrc, /emeFlagged\s*\|\|\s*sawEncrypted\s*\|\|\s*attachedVideo\.mediaKeys/);
 });

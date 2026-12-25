@@ -961,6 +961,20 @@ function registerIpcHandlers(ytmSession) {
     if (isTrustedUiSender(ev) && windowManager) windowManager.toggleFullscreen();
   });
 
+  ipcMain.on(IPC.PIP_TOGGLE, (ev) => {
+    if (isTrustedUiSender(ev) && windowManager) {
+      windowManager.togglePictureInPicture().catch(() => {});
+    }
+  });
+
+  ipcMain.on(IPC.PIP_STATE, (ev, payload) => {
+    if (!isYtmSender(ev) || !windowManager) return;
+    const win = windowManager.getMainWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC.PIP_STATE, { active: Boolean(payload && payload.active) });
+    }
+  });
+
   ipcMain.handle(IPC.AB_LOOP_GET, (ev) => {
     if (!isTrustedUiSender(ev)) return null;
     return { ...abLoopState };
@@ -1312,9 +1326,22 @@ app.whenReady().then(async () => {
       windowManager.broadcastToUi(IPC.YTM_URL_STATE, ytmUrlState);
     }
   }
-  ytmContents.on("did-navigate", (_ev, url) => updateYtmUrlState(url));
+  function clearPipIndicator() {
+    const win = windowManager.getMainWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC.PIP_STATE, { active: false });
+    }
+  }
+  ytmContents.on("did-navigate", (_ev, url) => {
+    clearPipIndicator();
+    updateYtmUrlState(url);
+  });
   ytmContents.on("did-navigate-in-page", (_ev, url) => updateYtmUrlState(url));
-  ytmContents.on("did-start-loading", () => networkRecovery.markLoadStart());
+  ytmContents.on("did-start-loading", () => {
+    networkRecovery.markLoadStart();
+    clearPipIndicator();
+  });
+  ytmContents.on("render-process-gone", () => clearPipIndicator());
   ytmContents.on("did-fail-load", (_ev, errorCode, _desc, validatedUrl, isMainFrame) => {
     if (isMainFrame && isNetworkErrorCode(errorCode)) networkRecovery.markFailed(validatedUrl);
   });

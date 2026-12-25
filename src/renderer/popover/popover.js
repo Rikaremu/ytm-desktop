@@ -85,7 +85,11 @@ function applySettingsFilter() {
     }
     let anyMatch = false;
     for (const child of children) {
-      if (child.classList.contains("divider") || child.classList.contains("sec-title")) {
+      if (
+        child.classList.contains("divider") ||
+        child.classList.contains("sec-title") ||
+        child.classList.contains("hidden")
+      ) {
         child.classList.add("filter-hidden");
         continue;
       }
@@ -746,7 +750,7 @@ function renderListenModeDetails(wasClamped = false) {
     if (listenModeTitle) listenModeTitle.textContent = "Live Audio Stream (WebRTC P2P · Beta)";
     if (listenModeDesc) {
       listenModeDesc.textContent =
-        "Streams your exact app audio (EQ, speed, pitch & non-music tracks) in stereo Opus over a 1→4→16 P2P tree. Ad breaks mute at 0 ms.";
+        "Streams your live player audio (speed, pitch & non-music tracks) in stereo Opus over a 1→4→16 P2P tree. Ad breaks mute at 0 ms.";
     }
     if (listenModeNote) {
       listenModeNote.textContent = `Needs: ~${bitrate}–${bitrate * 4} kbps host upload + public STUN (direct P2P shares IP with room peers). Strict CGNAT listeners auto-fall back to YT Sync.`;

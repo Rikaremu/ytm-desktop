@@ -57,8 +57,104 @@ function cleanTrackTitle(raw) {
     .trim();
 }
 
+const YTM_LYRICS_BROWSE_ID_RE = /^MPLYt[a-zA-Z0-9_-]{4,120}$/;
+
+function joinRunsText(field) {
+  if (!field || typeof field !== "object") return "";
+  if (Array.isArray(field.runs)) {
+    return field.runs
+      .map((r) => (r && typeof r.text === "string" ? r.text : ""))
+      .join("");
+  }
+  return typeof field.simpleText === "string" ? field.simpleText : "";
+}
+
+function extractYtmLyricsBrowseId(nextJson) {
+  const tabs =
+    nextJson &&
+    nextJson.contents &&
+    nextJson.contents.singleColumnMusicWatchNextResultsRenderer &&
+    nextJson.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer &&
+    nextJson.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+      .watchNextTabbedResultsRenderer &&
+    nextJson.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+      .watchNextTabbedResultsRenderer.tabs;
+  if (!Array.isArray(tabs)) return null;
+  for (const tab of tabs) {
+    const tr = tab && tab.tabRenderer;
+    if (!tr || tr.unselectable) continue;
+    const bid = tr.endpoint && tr.endpoint.browseEndpoint && tr.endpoint.browseEndpoint.browseId;
+    if (typeof bid === "string" && YTM_LYRICS_BROWSE_ID_RE.test(bid)) {
+      return bid;
+    }
+  }
+  return null;
+}
+
+function extractYtmLyricsFromBrowse(browseJson) {
+  const sections =
+    browseJson &&
+    browseJson.contents &&
+    browseJson.contents.sectionListRenderer &&
+    browseJson.contents.sectionListRenderer.contents;
+  if (!Array.isArray(sections)) return null;
+
+  for (const item of sections) {
+    if (!item || typeof item !== "object") continue;
+
+    // 1. Timed / synced lyrics if YTM returns timedLyricsRenderer
+    const timed = item.timedLyricsRenderer && item.timedLyricsRenderer.timedLyricsContent;
+    if (Array.isArray(timed) && timed.length > 0) {
+      const lines = [];
+      for (const row of timed) {
+        const text = typeof (row && row.lyricLine) === "string" ? row.lyricLine.trim() : "";
+        const rawMs = row && row.cueRange && row.cueRange.startTimeMilliseconds;
+        if (rawMs === null || rawMs === undefined || rawMs === "") continue;
+        const ms = Number(rawMs);
+        if (text && Number.isFinite(ms) && ms >= 0) {
+          lines.push({ timeSec: Math.round(ms) / 1000, text });
+        }
+      }
+      if (lines.length > 0) {
+        lines.sort((a, b) => a.timeSec - b.timeSec);
+        const credit = joinRunsText(item.timedLyricsRenderer.footer).trim();
+        return {
+          found: true,
+          instrumental: false,
+          synced: true,
+          lines,
+          plain: lines.map((l) => l.text).join("\n"),
+          source: "YouTube Music",
+          credit,
+        };
+      }
+    }
+
+    // 2. Standard YouTube Music plain lyrics shelf (musicDescriptionShelfRenderer)
+    const shelf = item.musicDescriptionShelfRenderer;
+    if (shelf) {
+      const plain = joinRunsText(shelf.description).replace(/\r\n?/g, "\n").trim();
+      if (plain) {
+        const credit = joinRunsText(shelf.footer).trim();
+        return {
+          found: true,
+          instrumental: false,
+          synced: false,
+          lines: [],
+          plain,
+          source: "YouTube Music",
+          credit,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 module.exports = {
   parseLrc,
   findActiveLineIndex,
   cleanTrackTitle,
+  extractYtmLyricsBrowseId,
+  extractYtmLyricsFromBrowse,
 };
