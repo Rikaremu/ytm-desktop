@@ -1561,7 +1561,7 @@ if (document.readyState === "loading") {
 }
 
 window.addEventListener("pagehide", () => {
-  webrtcHost.closeAll();
+  webrtcHost.closeAll({ clearAdState: true });
   ipcRenderer.send(IPC.PIP_STATE, { active: false });
   if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
   if (durTimer) { clearTimeout(durTimer); durTimer = null; }

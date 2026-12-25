@@ -1,11 +1,12 @@
 # YTM Desktop by Rika Changelog
 
-## Date: 2026-12-25 (v1.4.1 — ytm-rpc v1.5.1 Bridge: 0.05× Smooth PLL Sync, Optional WebRTC Live Audio P2P Mode, YTM Built-In Lyrics Fallback & Picture-in-Picture)
+## Date: 2026-12-25 (v1.4.1 — ytm-rpc v1.5.2 Bridge: 0.05× Smooth PLL Sync, Optional WebRTC Live Audio P2P Mode, YTM Built-In Lyrics Fallback, Picture-in-Picture & Full Security Hardening)
 
-### Bundled Companion Bridge (`ytm-rpc` v1.5.1)
-- **Upgraded Bundled `ytm_bridge.exe` Runtime to `ytm-rpc` v1.5.1:**
+### Bundled Companion Bridge (`ytm-rpc` v1.5.2)
+- **Upgraded Bundled `ytm_bridge.exe` Runtime to `ytm-rpc` v1.5.2:**
   - **0.05× Native Playback Speed & Smooth PLL Drift Sync (YT Sync):** Listen Along rooms now lock YouTube's 0.05× speed steps natively (e.g. `1.15×`, `1.65×`), smoothly nudge in-between speeds (e.g. `1.69×`) with ±0.05× PLL micro-adjustments, compensate for WebSocket RTT/2 network latency, and include listener **Sync Offset** + **Beat Glow** controls and faster Cloudflare tunnel startup.
   - **Speed-Scaled Discord Rich Presence Progress Bars & Playback Speed Badge:** Discord progress bars now advance at your actual playback speed (`0.25×`–`2×+`), with a new **Playback Speed Badge** toggle under **Settings → Social → Discord** (on by default) to show or hide the `1.25×` speed tag when not at `1×`.
+  - **Tunnel & Bridge Security Hardening (`v1.5.2`):** Includes per-client sliding-window WebRTC signaling rate limits (`RTC_JOIN`/`RTC_FAILED`/`RTC_SIGNAL`), strict SDP & ICE candidate validation, separated unauthenticated pending-socket cap (`20` with `30s` auth timeout) + WebSocket reject deadlock fix, `CF-Ray`-verified `CF-Connecting-IP` handling, and automatic stale ad-muted state clearing on page refresh/navigation.
   - **Slave→Master Failover Hardening:** Secondary (`Slave`) bridge instances no longer overwrite an active Master's Listen Along tunnel or active Discord presence on startup `READY`, and cleanly replay local RPC/Listen Along settings if promoted to Master.
 
 ### Added

@@ -7,19 +7,31 @@ const RTC_HOST_ICE = {
   iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }],
 };
 const MAX_HOST_PEERS = 8;
-const MAX_PEER_ID_LEN = 128;
+const MAX_PEER_ID_LEN = 32;
 const MAX_SDP_LEN = 32768;
 const MAX_CANDIDATE_LEN = 512;
+const ILLEGAL_CTRL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const DISALLOWED_ICE_ADDR_RE = /\s(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|::1|::)\s+\d+\s+typ\s+/i;
 
 function isValidPeerId(id) {
-  return typeof id === "string" && id.length > 0 && id.length <= MAX_PEER_ID_LEN;
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_PEER_ID_LEN && !ILLEGAL_CTRL_RE.test(id);
 }
 
 function isSafeIceCandidate(cand) {
   if (!cand || typeof cand !== "object") return false;
   if (typeof cand.candidate !== "string" || cand.candidate.length > MAX_CANDIDATE_LEN) return false;
+  if (ILLEGAL_CTRL_RE.test(cand.candidate)) return false;
   if (DISALLOWED_ICE_ADDR_RE.test(cand.candidate)) return false;
+  if (cand.sdpMLineIndex !== undefined && cand.sdpMLineIndex !== null) {
+    if (
+      typeof cand.sdpMLineIndex !== "number" ||
+      !Number.isInteger(cand.sdpMLineIndex) ||
+      cand.sdpMLineIndex < 0 ||
+      cand.sdpMLineIndex > 16
+    ) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -83,6 +95,7 @@ function createWebRtcHost({
   let rtcSilenceInnerTimer = null;
   let watchdogGen = 0;
   let rtcAdMuted = false;
+  let rtcAdStateSynced = false;
   let rtcAdUnmuteTimer = null;
 
   function applyHostTracksEnabled(enabled) {
@@ -139,11 +152,16 @@ function createWebRtcHost({
     }
   }
 
-  function closeAll() {
+  function closeAll({ clearAdState = false } = {}) {
     clearRtcRefreshTimers();
     if (rtcAdUnmuteTimer) {
       clearTimeout(rtcAdUnmuteTimer);
       rtcAdUnmuteTimer = null;
+    }
+    const wasAd = rtcAdMuted;
+    if (clearAdState) {
+      rtcAdMuted = false;
+      rtcAdStateSynced = false;
     }
     rtcNeedsTrackSwap = false;
     for (const pc of rtcHostPcs.values()) {
@@ -156,6 +174,9 @@ function createWebRtcHost({
     rtcCapturedSrc = "";
     rtcCapturedStream = null;
     rtcSwappedForSrc = "";
+    if (clearAdState && wasAd && typeof sendToBridge === "function") {
+      sendToBridge({ type: "HOST_AD_STATE", adPlaying: false });
+    }
   }
 
   function pushTrackToHostPeers(track) {
@@ -370,6 +391,15 @@ function createWebRtcHost({
 
   function syncAdMute() {
     const adNow = Boolean(typeof isHostAdShowing === "function" && isHostAdShowing());
+    if (!rtcAdStateSynced) {
+      rtcAdStateSynced = true;
+      rtcAdMuted = adNow;
+      if (adNow) applyHostTracksEnabled(false);
+      if (typeof sendToBridge === "function") {
+        sendToBridge({ type: "HOST_AD_STATE", adPlaying: adNow });
+      }
+      return;
+    }
     if (adNow === rtcAdMuted) {
       if (rtcAdMuted && rtcHostPcs.size > 0) applyHostTracksEnabled(false);
       return;
@@ -500,7 +530,8 @@ function createWebRtcHost({
         typeof sig.sdp.sdp !== "string" ||
         sig.sdp.sdp.length === 0 ||
         sig.sdp.sdp.length > MAX_SDP_LEN ||
-        !sig.sdp.sdp.startsWith("v=0")
+        !sig.sdp.sdp.startsWith("v=0") ||
+        ILLEGAL_CTRL_RE.test(sig.sdp.sdp)
       ) {
         return;
       }

@@ -269,7 +269,11 @@ test("createWebRtcHost handles unavailable video, offer/answer signaling, bitrat
   assert.equal(host.getBitrate(), 96);
   assert.equal(pc.senders[0].params.encodings[0].maxBitrate, 96000);
 
-  // 5. Ad mute is instant (0ms) and notifies bridge; post-ad restores track enabled
+  // 5. Ad mute syncs on initial check, mutes at 0ms on ad start, restores post-ad, and clears on pagehide closeAll
+  outbound.length = 0;
+  host.syncAdMute(); // initial startup sync clears any stale ad-muted state from a refresh
+  assert.deepEqual(outbound, [{ type: "HOST_AD_STATE", adPlaying: false }]);
+
   outbound.length = 0;
   adShowing = true;
   host.syncAdMute();
@@ -284,10 +288,14 @@ test("createWebRtcHost handles unavailable video, offer/answer signaling, bitrat
   await waitFor(() => mockTrack.enabled === true, 800);
   assert.equal(mockTrack.enabled, true);
 
-  // 6. RTC_PEER_LEFT closes peer and clears active peer map
-  host.handleBridgeMessage({ type: "RTC_PEER_LEFT", peerId: "peer-1" });
-  assert.equal(pc.closed, true);
+  // Mid-ad pagehide closeAll({ clearAdState: true }) sends HOST_AD_STATE false
+  adShowing = true;
+  host.syncAdMute();
+  outbound.length = 0;
+  host.closeAll({ clearAdState: true });
+  assert.deepEqual(outbound, [{ type: "HOST_AD_STATE", adPlaying: false }]);
   assert.equal(host.hasActivePeers(), false);
+  assert.equal(pc.closed, true);
 });
 
 test("bridge-manager sends v1.5.1 SET_LISTEN_MODE & showPlaybackRate, relays RTC frames, and guards Slave READY", async () => {
